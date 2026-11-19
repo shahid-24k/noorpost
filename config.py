@@ -29,6 +29,8 @@ DROPBOX_FOLDER = os.getenv("DROPBOX_FOLDER", "/NoorPost").strip()
 # =============================================================================
 INSTAGRAM_ACCESS_TOKEN = os.getenv("INSTAGRAM_ACCESS_TOKEN", "").strip()
 INSTAGRAM_ACCOUNT_ID = os.getenv("INSTAGRAM_ACCOUNT_ID", "").strip()
+ENABLE_INSTAGRAM_PUBLISH = os.getenv("ENABLE_INSTAGRAM_PUBLISH", "False").strip().lower() in ("true", "1", "yes")
+DRY_RUN = os.getenv("DRY_RUN", "True").strip().lower() in ("true", "1", "yes")
 
 YT_CREDENTIALS_FILE = os.getenv("YT_CREDENTIALS_FILE", "credentials.json").strip()
 YT_TOKEN_FILE = os.getenv("YT_TOKEN_FILE", "yt_token.pkl").strip()

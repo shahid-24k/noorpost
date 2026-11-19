@@ -49,7 +49,7 @@ on:
         required: false
         default: "15"
       enable_nasheed:
-        description: "Attach authorized Halal Tunes nasheed highlight"
+        description: "Attach authorized owner personal audio (my own 1 / Fall my own 2)"
         required: false
         default: true
         type: boolean
@@ -116,6 +116,7 @@ jobs:
           fi
 
       - name: Pull Persistent State from Dropbox
+        id: pull_state
         run: |
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             python main.py --sync-state-down --preview
@@ -137,6 +138,6 @@ jobs:
           python scripts/run_workflow.py
 
       - name: Push Persistent State to Dropbox
-        if: success() && github.event.inputs.dry_run != 'true'
+        if: always() && steps.pull_state.outcome == 'success' && github.event.inputs.dry_run != 'true'
         run: |
           python main.py --sync-state-up

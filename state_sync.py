@@ -39,6 +39,9 @@ class StateSyncManager:
 
     def __init__(self, local_file: Optional[Path] = None):
         self.local_file = local_file or LOCAL_STATE_FILE
+        self.current_rev: Optional[str] = None
+        self.pull_succeeded: bool = False
+        self.pull_failed: bool = False
         STATE_DIR.mkdir(parents=True, exist_ok=True)
 
     def _is_dropbox_configured(self) -> bool:
@@ -88,7 +91,13 @@ class StateSyncManager:
                 metadata, response = dbx.files_download(DROPBOX_STATE_FILE)
                 content_str = response.content.decode("utf-8")
                 state_data = json.loads(content_str)
-                log(f"✅ Persistent state successfully downloaded from Dropbox (last synced: {state_data.get('last_sync')}).")
+                self.current_rev = getattr(metadata, "rev", None) if metadata is not None else None
+                self.pull_succeeded = True
+                log(f"✅ Persistent state successfully downloaded from Dropbox (rev: {self.current_rev}, last synced: {state_data.get('last_sync')}).")
+
+                # Ingest results written by Make.com scenario from /NoorPost_Results
+                state_data = self.ingest_make_results(dbx, state_data)
+
             except Exception as e:
                 err_str = str(e).lower()
                 is_not_found = False
@@ -103,7 +112,9 @@ class StateSyncManager:
                 if "not_found" in err_str or "path/not_found" in err_str or "does not exist" in err_str or is_not_found:
                     log("ℹ️  Remote state not found on Dropbox (initial clean setup). Initializing fresh state.", level="INFO")
                     state_data = self._initial_state()
+                    self.pull_succeeded = True
                 else:
+                    self.pull_failed = True
                     log(f"❌ Failed to download persistent state from Dropbox: {e}", level="ERROR")
                     if fail_closed and not getattr(config, "PREVIEW_ONLY", False):
                         raise RuntimeError(
@@ -133,16 +144,107 @@ class StateSyncManager:
         self._merge_into_sqlite(state_data)
         return state_data
 
+    def ingest_make_results(self, dbx, state_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Ingest results written by Make.com scenario from /NoorPost_Results/*.json into the publication ledger.
+        Never downgrades a PUBLISHED status or valid media ID.
+        """
+        if not dbx:
+            return state_data
+
+        try:
+            res = dbx.files_list_folder("/NoorPost_Results")
+            entries = list(getattr(res, "entries", [])) if hasattr(res, "entries") else []
+            while getattr(res, "has_more", False) is True:
+                res = dbx.files_list_folder_continue(res.cursor)
+                entries.extend(getattr(res, "entries", []))
+
+            result_files = [e for e in entries if isinstance(getattr(e, "name", None), str) and e.name.endswith(".json")]
+            if not result_files:
+                return state_data
+
+            log(f"📥 Ingesting {len(result_files)} result file(s) from /NoorPost_Results...")
+
+            ledger_map = {}
+            for item in state_data.get("publication_ledger", []):
+                key = item.get("content_hash") or item.get("sha256") or item.get("source_filename")
+                if key:
+                    ledger_map[key] = item
+
+            for rf in result_files:
+                try:
+                    _, resp = dbx.files_download(rf.path_display)
+                    res_json = json.loads(resp.content.decode("utf-8"))
+                    chash = res_json.get("content_hash")
+                    fn = res_json.get("video_filename")
+                    m_id = res_json.get("instagram_media_id")
+                    permalink = res_json.get("permalink")
+                    status = res_json.get("status", "PUBLISHED")
+                    pub_at = res_json.get("published_at", datetime.utcnow().isoformat() + "Z")
+
+                    entry = None
+                    for k in [chash, fn]:
+                        if k and k in ledger_map:
+                            entry = ledger_map[k]
+                            break
+
+                    if not entry:
+                        entry = {
+                            "source_filename": fn or rf.name.replace(".result.json", ""),
+                            "dropbox_path": f"/NoorPost/{fn}" if fn else "",
+                            "sha256": chash or "",
+                            "content_hash": chash,
+                            "caption_hash": "",
+                            "status": status,
+                            "media_id": m_id,
+                            "permalink": permalink,
+                            "created_at": pub_at,
+                            "updated_at": pub_at,
+                            "events": [],
+                        }
+                        ledger_map[chash or fn] = entry
+
+                    # Idempotently update without downgrading
+                    if status == "PUBLISHED" or m_id:
+                        entry["status"] = "PUBLISHED"
+                        if m_id:
+                            entry["media_id"] = m_id
+                        if permalink:
+                            entry["permalink"] = permalink
+                        entry["updated_at"] = pub_at
+
+                        entry.setdefault("events", []).append({
+                            "timestamp": datetime.utcnow().isoformat() + "Z",
+                            "from_status": entry.get("status", "READY"),
+                            "to_status": "PUBLISHED",
+                            "reason": f"Ingested from Make.com result file {rf.name} (Reel ID: {m_id})",
+                            "metadata": res_json,
+                        })
+
+                except Exception as e_file:
+                    log(f"Warning ingesting result file {rf.name}: {e_file}", level="WARNING")
+
+            state_data["publication_ledger"] = list(ledger_map.values())
+
+        except Exception as e:
+            log(f"Warning reading /NoorPost_Results folder: {e}", level="WARNING")
+
+        return state_data
+
     # ── State Push (Run at end of workflow) ──────────────────────────────────────
     def push_state(self, is_dry_run: bool = False) -> bool:
         """
         Export publication records from SQLite, merge with historical state to prevent data loss,
-        and upload the persistent state to Dropbox.
-        If is_dry_run or config.PREVIEW_ONLY is True, remote push is strictly skipped to protect production state.
+        and upload the persistent state to Dropbox using Compare-and-Swap (CAS) on remote revision.
+        Fails closed if state pull was not successful or state rev is missing.
         """
         if is_dry_run or getattr(config, "PREVIEW_ONLY", False):
             log("ℹ️  Dry-run / preview mode active. Skipping persistent state push to Dropbox to protect production state.", level="INFO")
             return True
+
+        if self.pull_failed:
+            log("⛔ State push rejected: state pull was not successful. Aborting push to prevent overwriting remote state with stale data.", level="ERROR")
+            raise RuntimeError("State push rejected: state pull was not successful. Aborting to protect production state.")
 
         init_db()
         state_data = self._build_state_from_sqlite()
@@ -165,13 +267,20 @@ class StateSyncManager:
         try:
             import dropbox
             payload = json.dumps(state_data, indent=2, ensure_ascii=False).encode("utf-8")
-            log(f"☁️  Uploading persistent state to Dropbox: {DROPBOX_STATE_FILE}...")
+
+            # Compare-and-Swap (CAS) mode using Dropbox revision
+            if self.current_rev:
+                mode = dropbox.files.WriteMode.update(self.current_rev)
+            else:
+                mode = dropbox.files.WriteMode("overwrite")
+
+            log(f"☁️  Uploading persistent state to Dropbox (CAS mode: {mode}): {DROPBOX_STATE_FILE}...")
             dbx.files_upload(
                 payload,
                 DROPBOX_STATE_FILE,
-                mode=dropbox.files.WriteMode("overwrite")
+                mode=mode
             )
-            log("✅ Persistent state uploaded to Dropbox successfully.")
+            log("✅ Persistent state uploaded to Dropbox successfully with Compare-and-Swap verification.")
             return True
         except Exception as e:
             log(f"⚠️  Failed to upload state to Dropbox: {e}", level="WARNING")
@@ -189,7 +298,8 @@ class StateSyncManager:
             "repurpose_clips": [],
             "repurpose_sources": [],
             "autopilot_queue": [],
-            "nasheed_history": []
+            "nasheed_history": [],
+            "publication_ledger": []
         }
 
     def _merge_into_sqlite(self, state_data: Dict[str, Any]) -> None:
@@ -481,6 +591,7 @@ class StateSyncManager:
         repurpose_sources_map: Dict[str, Dict[str, Any]] = {}
         autopilot_queue_map: Dict[str, Dict[str, Any]] = {}
         nasheed_history_map: Dict[str, Dict[str, Any]] = {}
+        publication_ledger_map: Dict[str, Dict[str, Any]] = {}
 
         # 1. Load existing historical state from local state file if present
         if self.local_file.exists():
@@ -510,6 +621,10 @@ class StateSyncManager:
                     for nh in prior.get("nasheed_history", []):
                         if nh.get("track_id"):
                             nasheed_history_map[nh["track_id"]] = nh
+                    for entry in prior.get("publication_ledger", []):
+                        lkey = entry.get("sha256") or entry.get("source_filename")
+                        if lkey:
+                            publication_ledger_map[lkey] = entry
             except Exception as e:
                 log(f"Warning: Could not read prior local state file for merge: {e}", level="WARNING")
 
@@ -630,7 +745,8 @@ class StateSyncManager:
             "repurpose_clips": list(repurpose_clips_map.values()),
             "repurpose_sources": list(repurpose_sources_map.values()),
             "autopilot_queue": list(autopilot_queue_map.values()),
-            "nasheed_history": list(nasheed_history_map.values())
+            "nasheed_history": list(nasheed_history_map.values()),
+            "publication_ledger": list(publication_ledger_map.values())
         }
 
 

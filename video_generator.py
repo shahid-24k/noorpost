@@ -343,8 +343,8 @@ def validate_video_file(
     ffprobe = shutil.which("ffprobe")
     ffmpeg = shutil.which("ffmpeg")
 
-    if not ffprobe:
-        return True, "ffprobe not installed; basic file check passed", {"size": p.stat().st_size}
+    if not ffprobe or not ffmpeg:
+        return False, "ffprobe and ffmpeg are required for video validation; failing closed", {}
 
     try:
         # Step A: ffprobe stream inspection
@@ -539,12 +539,20 @@ def generate_video(
         final_video_clip = final_video_clip.set_fps(fps)
 
         # 5. Audio Integration (Strict: zero silent fallbacks)
-        if enable_audio:
-            audio_file = None
-            start_time = 0.0
-            vol = getattr(config, "AUDIO_VOLUME", 0.35)
-            is_quran = False
+        if not enable_audio:
+            raise RuntimeError("Audio cannot be disabled for a publishable NoorPost Reel.")
 
+        audio_file = None
+        start_time = 0.0
+        vol = getattr(config, "AUDIO_VOLUME", 0.35)
+        is_quran = False
+
+        if audio_info and audio_info.get("audio_path"):
+            audio_file = audio_info["audio_path"]
+            start_time = float(audio_info.get("start_time", 0.0))
+            vol = float(audio_info.get("volume", vol))
+            is_quran = bool(audio_info.get("is_quran_recitation", False))
+        else:
             # Check if content is Qur'anic
             cat_name = str(content.get("category", "")).lower()
             cnt_type = str(content.get("type", "")).lower()
@@ -557,16 +565,11 @@ def generate_video(
 
             if is_quran_content:
                 from quran_audio import get_quran_recitation
-                audio_res = audio_info if (audio_info and audio_info.get("is_quran_recitation")) else get_quran_recitation(content)
+                audio_res = get_quran_recitation(content)
                 audio_file = audio_res.get("audio_path")
                 start_time = float(audio_res.get("start_time", 0.0))
                 vol = float(audio_res.get("volume", 1.0))
                 is_quran = True
-            elif audio_info and audio_info.get("audio_path"):
-                audio_file = audio_info["audio_path"]
-                start_time = float(audio_info.get("start_time", 0.0))
-                vol = float(audio_info.get("volume", vol))
-                is_quran = bool(audio_info.get("is_quran_recitation", False))
             else:
                 from nasheed_engine import nasheed_engine
                 audio_res = nasheed_engine.prepare_audio_for_video(content, video_duration)
@@ -580,30 +583,33 @@ def generate_video(
                 vol = float(audio_res.get("volume", vol))
                 is_quran = bool(audio_res.get("is_quran_recitation", False))
 
-            if not audio_file or not Path(audio_file).exists():
-                raise RuntimeError(
-                    f"Required audio file missing: {audio_file}. "
-                    "Generation cannot proceed without authentic audio."
-                )
+        if not audio_file or not Path(audio_file).exists():
+            raise RuntimeError(
+                f"Required audio file missing: {audio_file}. "
+                "Generation cannot proceed without authentic audio."
+            )
 
-            ok, msg = validate_audio_file(audio_file)
-            if not ok:
-                raise RuntimeError(f"Selected audio file '{audio_file}' failed validation: {msg}")
+        try:
+            validate_audio_file(audio_file, min_bytes=1000, min_mean_volume_db=-45.0)
+        except Exception as e:
+            raise RuntimeError(f"Selected audio file '{audio_file}' failed validation: {e}") from e
 
-            audio = AudioFileClip(str(audio_file))
-            if is_quran:
-                # Never cut off authentic Quran recitation
-                audio = audio.volumex(vol)
-                final_video_clip = final_video_clip.set_audio(audio)
-                log(f"🎙️  Qur'anic recitation attached: {Path(audio_file).name} (dur: {audio.duration:.1f}s, vol: {vol})")
+        audio = AudioFileClip(str(audio_file))
+        if is_quran:
+            # Never cut off authentic Quran recitation
+            audio = audio.volumex(vol)
+            final_video_clip = final_video_clip.set_audio(audio)
+            log(f"🎙️  Qur'anic recitation attached: {Path(audio_file).name} (dur: {audio.duration:.1f}s, vol: {vol})")
+        else:
+            if audio.duration > (start_time + video_duration):
+                audio = audio.subclip(start_time, start_time + video_duration)
             else:
-                if audio.duration > (start_time + video_duration):
-                    audio = audio.subclip(start_time, start_time + video_duration)
-                else:
-                    audio = audio.subclip(0, min(video_duration, audio.duration))
-                audio = audio.volumex(vol).audio_fadein(1.0).audio_fadeout(2.0)
-                final_video_clip = final_video_clip.set_audio(audio)
-                log(f"🎵 Background audio attached: {Path(audio_file).name} (vol: {vol})")
+                audio = audio.subclip(0, min(video_duration, audio.duration))
+            fade_in = min(0.8, float(video_duration) / 5.0)
+            fade_out = min(1.2, float(video_duration) / 5.0)
+            audio = audio.volumex(vol).audio_fadein(fade_in).audio_fadeout(fade_out)
+            final_video_clip = final_video_clip.set_audio(audio)
+            log(f"🎵 Background audio attached: {Path(audio_file).name} (vol: {vol})")
 
         # 6. Encode Video
         out_path = str(config.OUTPUT_DIR / f"{base_name}.mp4")

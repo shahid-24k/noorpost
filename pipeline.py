@@ -33,6 +33,7 @@ from video_generator import generate_video
 from sunnah_api import sunnah_client
 from ummah_api import ummah_api
 from nasheed_engine import nasheed_engine
+from quran_audio import get_quran_recitation
 
 from instagram import post_reel
 from youtube import upload_short
@@ -207,7 +208,6 @@ def generate_media(
             or "quran" in cat_key
         )
         if is_quran:
-            from quran_audio import get_quran_recitation
             try:
                 audio_info = get_quran_recitation(dua)
                 # Video duration must match authentic recitation duration (no truncation)
@@ -219,12 +219,13 @@ def generate_media(
         else:
             try:
                 audio_info = nasheed_engine.prepare_audio_for_video(dua, float(video_dur))
-                if audio_info and audio_info.get("attribution"):
-                    # Append required track attribution to social caption
-                    if audio_info["attribution"] not in caption:
-                        caption += f"\n\n🎵 {audio_info['attribution']}"
+                if not audio_info or not audio_info.get("audio_path"):
+                    raise RuntimeError(f"No valid personal audio could be prepared for '{dua.get('source')}'.")
+                if audio_info.get("attribution") and audio_info["attribution"] not in caption:
+                    caption += f"\n\n🎵 {audio_info['attribution']}"
             except Exception as e:
-                log(f"Nasheed preparation skipped: {e}", level="WARNING")
+                log(f"❌ Personal audio preparation failed: {e}", level="ERROR")
+                raise RuntimeError(f"Personal audio preparation failed: {e}") from e
 
     # 4. Render video
     video_path, preview_path = generate_video(
