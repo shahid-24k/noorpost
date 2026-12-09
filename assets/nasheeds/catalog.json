@@ -1,0 +1,70 @@
+{
+  "version": "3.0",
+  "catalog_name": "NoorPost Personal Audio Catalog",
+  "licensing_policy": "Owner-provided personal audio files. No third-party licensing required. Quran recitation background audio permanently disabled.",
+  "mood_selection_policy": "Audio is automatically selected based on Reel content mood. Happy/uplifting content uses 'my own 1.mp3'. Sad/emotional/reflective content uses 'Fall my own 2.mp3'. Quranic recitations are always silent.",
+  "tracks": [
+    {
+      "id": "personal_happy_01",
+      "title": "My Own 1 — Happy & Normal",
+      "creator": "Owner",
+      "local_path": "assets/audio/nasheeds/my own 1.mp3",
+      "file_size_bytes": 1099953,
+      "duration": 15.14,
+      "format": "MP3",
+      "mood": "happy",
+      "permission_evidence": "Owner-provided personal audio file.",
+      "external_use_permission": "OWNER_APPROVED",
+      "required_attribution": "",
+      "language": "Instrumental / Vocal",
+      "topic_tags": [
+        "daily_duas",
+        "morning_adhkar",
+        "gratitude_patience",
+        "remembrance_dhikr",
+        "prophetic_hadith",
+        "short_reminders",
+        "ramadan",
+        "friday_reminders",
+        "eid_content",
+        "general_education"
+      ],
+      "approved_highlights": [
+        {
+          "start": 0.0,
+          "end": 15.0,
+          "label": "Full Track",
+          "description": "Complete happy audio bed for normal Reels."
+        }
+      ],
+      "approval_status": "APPROVED"
+    },
+    {
+      "id": "personal_emotional_02",
+      "title": "Fall My Own 2 — Sad & Emotional",
+      "creator": "Owner",
+      "local_path": "assets/audio/nasheeds/Fall my own 2.mp3",
+      "file_size_bytes": 2421496,
+      "duration": 51.67,
+      "format": "MP3",
+      "mood": "emotional",
+      "permission_evidence": "Owner-provided personal audio file.",
+      "external_use_permission": "OWNER_APPROVED",
+      "required_attribution": "",
+      "language": "Instrumental / Vocal",
+      "topic_tags": [
+        "forgiveness_repentance",
+        "evening_adhkar"
+      ],
+      "approved_highlights": [
+        {
+          "start": 0.0,
+          "end": 45.0,
+          "label": "Emotional Opening",
+          "description": "Reflective, melancholic audio bed for repentance and evening content."
+        }
+      ],
+      "approval_status": "APPROVED"
+    }
+  ]
+}

@@ -1,80 +1,421 @@
 """
-pipeline.py — Master pipeline: pick dua → generate video → upload to Dropbox
-Make.com watches Dropbox and posts to Instagram automatically
+pipeline.py — Restored Master Pipeline (May Workflow + UmmahAPI / Sunnah.com + Audio Engine)
+NoorPost v2.3
+
+Workflow:
+CONTENT SELECTION (UmmahAPI Primary -> Sunnah.com Secondary -> SQLite Local Fallback)
+-> AUTHENTIC CONTENT VERIFICATION (Quran, Sahih Bukhari, Sahih Muslim only)
+-> MAY-STYLE VIDEO GENERATION + PERSONAL AUDIO / QURAN RECITATION
+-> FINAL VIDEO & AUDIO VALIDATION (Fail-Closed)
+-> BINARY DEDUPLICATION (Dropbox content_hash & PublicationLedger)
+-> DROPBOX (/NoorPost/ + /NoorPost_Outbox/<hash>.ready.json)
+-> MAKE.COM (Scenario 4329862)
+-> INSTAGRAM REELS
 """
 
+import json
+import math
 import random
 from datetime import datetime
-from duas_db import DUAS, CAPTION_TEMPLATES
-from video_generator import generate_video
-from instagram import post_reel
-from logger import log
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
 import config
+from logger import log
+from content_db import AUTHENTIC_CONTENT
+from duas_db import DUAS, CAPTION_TEMPLATES
+from categories import resolve_category
+from database import (
+    init_db,
+    sync_duas,
+    upsert_content_item,
+    get_next_authentic_content,
+    is_recent_duplicate,
+    is_duplicate_caption,
+    record_video,
+    update_video_status,
+    record_publication,
+    start_scheduler_run,
+    finish_scheduler_run,
+)
+from caption_engine import generate_caption
+from video_generator import generate_video
+from ummah_api import ummah_api
+from sunnah_api import sunnah_client
+from nasheed_engine import nasheed_engine
+from quran_audio import get_quran_recitation, is_quranic_content
+from instagram import post_reel
+from publisher.deduplication import compute_dropbox_content_hash
 
-_used_indices = []
 
+# ─────────────────────────────────────────────
+# STAGE 1: AUTHENTIC CONTENT SELECTION
+# ─────────────────────────────────────────────
 
-def run_pipeline():
+def select_content(
+    category: Optional[str] = None,
+    categories_list: Optional[List[str]] = None,
+    force_sahih_hadith: bool = False,
+    prefer_ummah: bool = True,
+) -> Dict[str, Any]:
     """
-    Full automation cycle:
-    1. Pick unique authentic dua
-    2. Generate dark aesthetic video
-    3. Upload to Dropbox (Make.com posts to Instagram)
-    4. Upload to YouTube (if enabled)
+    Select verified authentic Islamic content with strict duplicate prevention.
+    1. Primary: UmmahAPI (Quran, Sahih al-Bukhari, Sahih Muslim).
+    2. Secondary: Sunnah.com API (Sahih Bukhari / Muslim).
+    3. Tertiary: Local verified SQLite pool with strict_sahih_only=True.
     """
-    log("=" * 50)
-    log(f"🚀 Pipeline started at {datetime.now().strftime('%H:%M:%S')}")
-    log("=" * 50)
+    init_db()
+    sync_duas(AUTHENTIC_CONTENT)
 
-    # ── 1. Pick unused dua ──
-    global _used_indices
-    remaining = [i for i in range(len(DUAS)) if i not in _used_indices]
-    if not remaining:
-        _used_indices = []
-        remaining = list(range(len(DUAS)))
-    idx = random.choice(remaining)
-    _used_indices.append(idx)
-    dua = DUAS[idx]
-    log(f"📖 Selected: [{dua['type']}] {dua['source']}")
-
-    # ── 2. Build caption ──
-    template = random.choice(CAPTION_TEMPLATES)
-    caption  = template.format(
-        type=dua["type"],
-        arabic=dua["arabic"],
-        translation=dua["translation"],
-        source=dua["source"],
-    )
-    log("✍️  Caption generated.")
-
-    # ── 3. Generate video ──
-    try:
-        video_path = generate_video(dua)
-    except Exception as e:
-        log(f"❌ Video generation failed: {e}", level="ERROR")
-        return
-
-    # ── 4. Upload to Dropbox → Make.com → Instagram ──
-    ig_success = False
-    try:
-        ig_success = post_reel(video_path, caption)
-    except Exception as e:
-        log(f"❌ Dropbox upload failed: {e}", level="ERROR")
-
-    # ── 5. Upload to YouTube (optional) ──
-    yt_success = False
-    if not getattr(config, "SKIP_YOUTUBE", True):
+    # 1. Primary Provider: UmmahAPI
+    if prefer_ummah:
         try:
-            from youtube import upload_short
-            yt_success = upload_short(video_path, dua, caption)
-        except Exception as e:
-            log(f"❌ YouTube failed: {e}", level="ERROR")
-    else:
-        log("⏭️  YouTube skipped (SKIP_YOUTUBE=True in config.py)")
+            ummah_item = None
+            if force_sahih_hadith or category == "prophetic_hadith":
+                col = random.choice(["bukhari", "muslim"])
+                log(f"🔍 [UmmahAPI] Querying verified Sahih Hadith ({col})...")
+                raw = ummah_api.get_random_hadith(col)
+                if raw:
+                    ummah_item = ummah_api.format_hadith_record(raw["collection"], raw["hadith_number"])
+            elif category == "quranic_verses":
+                log("🔍 [UmmahAPI] Querying verified Qur'an verse...")
+                raw = ummah_api.get_random_ayah()
+                if raw:
+                    ummah_item = ummah_api.format_quran_record(raw["surah_number"], raw["ayah_number"])
+            elif category is None:
+                choice = random.choice(["quran", "bukhari", "muslim"])
+                if choice == "quran":
+                    log("🔍 [UmmahAPI] Rotating: Querying verified Qur'an verse...")
+                    raw = ummah_api.get_random_ayah()
+                    if raw:
+                        ummah_item = ummah_api.format_quran_record(raw["surah_number"], raw["ayah_number"])
+                else:
+                    log(f"🔍 [UmmahAPI] Rotating: Querying verified Sahih Hadith ({choice})...")
+                    raw = ummah_api.get_random_hadith(choice)
+                    if raw:
+                        ummah_item = ummah_api.format_hadith_record(raw["collection"], raw["hadith_number"])
 
-    # ── 6. Summary ──
-    log("=" * 50)
-    log(f"✅ Dropbox/Instagram: {'SUCCESS' if ig_success else 'FAILED'}")
-    log(f"✅ YouTube:           {'SKIPPED' if getattr(config, 'SKIP_YOUTUBE', True) else ('SUCCESS' if yt_success else 'FAILED')}")
-    log("🌟 Cycle complete — بارك الله فيك")
-    log("=" * 50)
+            if ummah_item:
+                ok, reason = ummah_api.verify_content_item(ummah_item)
+                if ok:
+                    row_id = upsert_content_item(ummah_item)
+                    ummah_item["id"] = row_id
+                    if not is_recent_duplicate(row_id, hours=24):
+                        log(f"📖 Selected Verified Content (UmmahAPI): [{ummah_item['source']}]")
+                        return ummah_item
+                    log(f"ℹ️  UmmahAPI item {ummah_item['source']} was recently published; rotating to fallback pool.")
+                else:
+                    log(f"⚠️  UmmahAPI verification rejected candidate: {reason}", level="WARNING")
+        except Exception as e:
+            log(f"⚠️  UmmahAPI query failed or offline ({e}); proceeding to secondary/database fallback.", level="WARNING")
+
+    # 2. Secondary Provider: Sunnah.com
+    if force_sahih_hadith or category == "prophetic_hadith":
+        if sunnah_client.is_configured():
+            try:
+                log("🔍 Querying Sunnah.com API for verified Sahih Hadith...")
+                raw_hadith = sunnah_client.get_random_hadith("bukhari") or sunnah_client.get_random_hadith("muslim")
+                if raw_hadith:
+                    hadith_item = sunnah_client.format_hadith_record(raw_hadith)
+                    if hadith_item:
+                        row_id = upsert_content_item(hadith_item)
+                        hadith_item["id"] = row_id
+                        if not is_recent_duplicate(row_id, hours=24):
+                            log(f"📖 Selected Verified Sahih Hadith (Sunnah.com): [{hadith_item['source']}]")
+                            return hadith_item
+            except Exception as e:
+                log(f"⚠️  Sunnah.com API query failed ({e}); falling back to local canonical database.", level="WARNING")
+        category = "prophetic_hadith"
+
+    # 3. Tertiary Provider: Local Canonical Database (strictly Quran, Bukhari, Muslim)
+    item = get_next_authentic_content(
+        category=category,
+        categories_list=categories_list,
+        exclude_recent_hours=24,
+        require_approved=True,
+        strict_sahih_only=True,
+    )
+    content_id = item["id"]
+    if is_recent_duplicate(content_id, hours=24):
+        log(f"⚠️  Content #{content_id} recently published; selecting next non-recent item...", level="WARNING")
+        item = get_next_authentic_content(
+            category=category,
+            categories_list=categories_list,
+            exclude_recent_hours=48,
+            require_approved=True,
+            strict_sahih_only=True,
+        )
+
+    cat_name = item.get("category", "daily_duas")
+    content_type = item.get("type", item.get("dua_type", "Authentic Content"))
+    log(f"📖 Selected Authentic Content: [{cat_name}] [{content_type}] {item['source']}")
+    return item
+
+
+# ─────────────────────────────────────────────
+# STAGE 2: MAY CAPTION GENERATION
+# ─────────────────────────────────────────────
+
+def build_caption(content: Dict[str, Any], caption_style: Optional[str] = None) -> str:
+    """
+    Generate caption preserving the classic May caption templates by default,
+    with duplicate caption rotation.
+    """
+    if caption_style:
+        caption = generate_caption(content, style=caption_style)
+    else:
+        templates = list(CAPTION_TEMPLATES)
+        random.shuffle(templates)
+        template = templates[0]
+        caption = template.format(
+            type=content.get("type", content.get("dua_type", "Authentic Islamic Content")),
+            arabic=content.get("arabic", ""),
+            translation=content.get("translation", ""),
+            source=content.get("source", ""),
+        )
+        if is_duplicate_caption(caption) and len(templates) > 1:
+            log("🔄 Similar caption detected recently; rotating May caption template...")
+            for alt in templates[1:]:
+                candidate = alt.format(
+                    type=content.get("type", content.get("dua_type", "Authentic Islamic Content")),
+                    arabic=content.get("arabic", ""),
+                    translation=content.get("translation", ""),
+                    source=content.get("source", ""),
+                )
+                if not is_duplicate_caption(candidate):
+                    caption = candidate
+                    break
+
+    log("✍️  Caption generated.")
+    return caption
+
+
+# ─────────────────────────────────────────────
+# STAGE 3: MAY MEDIA & AUDIO GENERATION
+# ─────────────────────────────────────────────
+
+def generate_media(
+    dua: Dict[str, Any],
+    caption: str,
+    theme: Optional[str] = None,
+    layout: Optional[str] = None,
+    preset: Optional[str] = None,
+    duration: Optional[int] = None,
+    script_style: Optional[str] = None,
+    enable_audio: bool = True,
+) -> Dict[str, Any]:
+    """Generate 1080x1920 May video with verified Quran or personal mood audio."""
+    cat_key = dua.get("category", "daily_duas")
+    theme_name = theme or getattr(config, "THEME_MODE", "dark-gold") or "dark-gold"
+    preset_name = preset or getattr(config, "DEFAULT_PRESET", "balanced")
+    video_dur = float(duration) if duration is not None else float(getattr(config, "VIDEO_DURATION", 15))
+
+    if not enable_audio:
+        raise RuntimeError("Audio cannot be disabled for a publishable NoorPost Reel.")
+
+    if is_quranic_content(dua):
+        audio_info = get_quran_recitation(dua)
+        if audio_info.get("duration"):
+            # Synchronize video duration cleanly with full Quran recitation
+            video_dur = max(5.0, float(audio_info["duration"]))
+    else:
+        audio_info = nasheed_engine.prepare_audio_for_video(dua, float(video_dur))
+        if not audio_info or not audio_info.get("audio_path"):
+            raise RuntimeError(f"No valid personal audio available for '{dua.get('source')}'.")
+
+    video_path, preview_path = generate_video(
+        content=dua,
+        theme=theme_name,
+        layout=layout,
+        preset=preset_name,
+        duration=video_dur if duration is not None or is_quranic_content(dua) else None,
+        enable_audio=enable_audio,
+        audio_info=audio_info,
+    )
+
+    video_id = record_video(
+        dua_id=dua.get("id") or 1,
+        video_path=video_path,
+        preview_path=preview_path,
+        caption=caption,
+        theme=theme_name,
+        font=getattr(config, "FONT_MODE", "amiri"),
+        duration=int(round(video_dur)),
+        layout=layout or "may",
+        preset=preset_name,
+        category=cat_key,
+    )
+
+    return {
+        "video_id": video_id,
+        "video_path": video_path,
+        "preview_path": preview_path,
+        "theme": theme_name,
+        "preset": preset_name,
+        "category": cat_key,
+        "audio_info": audio_info,
+    }
+
+
+# ─────────────────────────────────────────────
+# STAGE 4: DROPBOX → MAKE.COM HANDOFF
+# ─────────────────────────────────────────────
+
+def publish_media(video_id: int, video_path: str, caption: str, dua: Dict[str, Any]) -> Dict[str, Any]:
+    """Upload validated video and caption to Dropbox for Make.com scenario 4329862."""
+    results: Dict[str, Any] = {}
+    log("🚀 Initiating Dropbox -> Make.com handoff (Scenario 4329862)...")
+    try:
+        ig_res = post_reel(video_path, caption)
+        results["instagram"] = ig_res
+        record_publication(
+            video_id=video_id,
+            platform="dropbox_make",
+            status="success" if ig_res.get("success") else "failed",
+            remote_url=ig_res.get("url"),
+            remote_id=ig_res.get("remote_id"),
+            error_message=ig_res.get("error"),
+        )
+    except Exception as e:
+        log(f"❌ Dropbox handoff exception: {e}", level="ERROR")
+        results["instagram"] = {"success": False, "error": str(e)}
+        record_publication(video_id=video_id, platform="dropbox_make", status="failed", error_message=str(e))
+
+    any_success = any(isinstance(r, dict) and r.get("success") for r in results.values())
+    update_video_status(video_id, "published" if any_success else "failed")
+    return results
+
+
+# ─────────────────────────────────────────────
+# MASTER ORCHESTRATOR
+# ─────────────────────────────────────────────
+
+def run_pipeline(
+    job_id: Optional[str] = None,
+    category: Optional[str] = None,
+    categories_list: Optional[List[str]] = None,
+    caption_style: Optional[str] = None,
+    script_style: Optional[str] = None,
+    theme: Optional[str] = None,
+    layout: Optional[str] = None,
+    preset: Optional[str] = None,
+    duration: Optional[int] = None,
+    force_sahih_hadith: bool = False,
+    enable_audio: bool = True,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """Execute complete NoorPost May-restored pipeline cycle."""
+    run_id = start_scheduler_run(job_id) if job_id else None
+    log("=" * 60)
+    log(f"🚀 NoorPost Pipeline started at {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    log("=" * 60)
+
+    try:
+        # Step 1: Content Selection
+        dua = select_content(
+            category=category,
+            categories_list=categories_list,
+            force_sahih_hadith=force_sahih_hadith,
+        )
+
+        # Step 2: May Caption
+        caption = build_caption(dua, caption_style=caption_style)
+
+        # Step 3: May Video + Verified Audio
+        media = generate_media(
+            dua=dua,
+            caption=caption,
+            theme=theme,
+            layout=layout,
+            preset=preset,
+            duration=duration,
+            script_style=script_style,
+            enable_audio=enable_audio,
+        )
+        video_id = media["video_id"]
+        video_path = media["video_path"]
+        preview_path = media["preview_path"]
+
+        # Step 4: Binary Deduplication Check against Publication Ledger
+        content_hash = compute_dropbox_content_hash(Path(video_path))
+        try:
+            from publisher.ledger import PublicationLedger
+            state_file = Path("assets/state/noorpost_state.json")
+            if state_file.exists():
+                ledger = PublicationLedger()
+                with open(state_file, "r", encoding="utf-8") as f:
+                    ledger.load_from_dict(json.load(f))
+                if content_hash in ledger.get_published_sha256_set():
+                    log(f"⛔ Binary content_hash already published ({content_hash}); blocking duplicate upload.", level="ERROR")
+                    if run_id:
+                        finish_scheduler_run(run_id, status="duplicate_blocked", video_id=video_id)
+                    return {
+                        "status": "duplicate_blocked",
+                        "video_id": video_id,
+                        "video_path": video_path,
+                        "preview_path": preview_path,
+                        "content_hash": content_hash,
+                    }
+        except Exception as e:
+            log(f"Warning checking ledger deduplication: {e}", level="WARNING")
+
+        # Step 5: Safe Mode / Approval Checkmarks
+        if getattr(config, "REQUIRE_APPROVAL", False):
+            log(f"⏸️  REQUIRE_APPROVAL enabled. Video saved locally: {video_path}")
+            if run_id:
+                finish_scheduler_run(run_id, status="pending_approval", video_id=video_id)
+            return {
+                "status": "pending_approval",
+                "video_id": video_id,
+                "video_path": video_path,
+                "preview_path": preview_path,
+                "content_hash": content_hash,
+                "caption": caption,
+                "content": dua,
+                "audio_info": media.get("audio_info"),
+            }
+
+        if dry_run or getattr(config, "PREVIEW_ONLY", False):
+            log(f"ℹ️  Safe/preview mode active. Generated locally without uploading: {video_path}")
+            if run_id:
+                finish_scheduler_run(run_id, status="preview_only", video_id=video_id)
+            return {
+                "status": "preview_only",
+                "dry_run": True,
+                "video_id": video_id,
+                "video_path": video_path,
+                "preview_path": preview_path,
+                "content_hash": content_hash,
+                "caption": caption,
+                "content": dua,
+                "audio_info": media.get("audio_info"),
+            }
+
+        # Step 6: Upload to Dropbox for Make.com scenario 4329862
+        pub_results = publish_media(video_id, video_path, caption, dua)
+        ig_ok = pub_results.get("instagram", {}).get("success", False)
+
+        log("=" * 60)
+        log(f"✅ Dropbox -> Make.com: {'SUCCESS' if ig_ok else 'FAILED'}")
+        log("🌟 Cycle complete — بارك الله فيك")
+        log("=" * 60)
+
+        if run_id:
+            finish_scheduler_run(run_id, status="completed", video_id=video_id)
+
+        return {
+            "status": "completed",
+            "video_id": video_id,
+            "video_path": video_path,
+            "preview_path": preview_path,
+            "content_hash": content_hash,
+            "caption": caption,
+            "content": dua,
+            "audio_info": media.get("audio_info"),
+            "publishing": pub_results,
+        }
+    except Exception as e:
+        log(f"❌ Pipeline failed: {e}", level="ERROR")
+        if run_id:
+            finish_scheduler_run(run_id, status="failed", error_message=str(e))
+        raise
