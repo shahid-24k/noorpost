@@ -89,7 +89,6 @@ def extract_ayah_reference(item: Dict[str, Any]) -> Tuple[int, int]:
     )
 
 
-# Backward compatibility alias
 extract_surah_ayah = extract_ayah_reference
 
 
@@ -108,19 +107,19 @@ def _download_recitation(surah: int, ayah: int, destination: Path) -> Dict[str, 
     last_error = ""
     for url in candidate_urls:
         try:
-            log(f"⬇️  Downloading authentic Qur'an recitation ({surah}:{ayah}) from {url}...")
+            log(f"⬇  Downloading authentic Qur'an recitation ({surah}:{ayah}) from {url}...")
             req = urllib.request.Request(url, headers={"User-Agent": "NoorPost/2.3"})
             with urllib.request.urlopen(req, timeout=15) as resp:
                 content = resp.read()
 
-            # Handle JSON response from AlQuran Cloud API if applicable
+
             if url.endswith(QURAN_AUDIO_EDITION):
                 import json
                 payload = json.loads(content.decode("utf-8"))
                 if payload.get("code") == 200 and isinstance(payload.get("data"), dict):
                     audio_url = payload["data"].get("audio")
                     if audio_url:
-                        log(f"⬇️  Fetching recitation stream from: {audio_url}")
+                        log(f"⬇  Fetching recitation stream from: {audio_url}")
                         audio_req = urllib.request.Request(audio_url, headers={"User-Agent": "NoorPost/2.3"})
                         with urllib.request.urlopen(audio_req, timeout=25) as a_resp:
                             content = a_resp.read()
@@ -133,10 +132,10 @@ def _download_recitation(surah: int, ayah: int, destination: Path) -> Dict[str, 
             with open(temp_dest, "wb") as f:
                 f.write(content)
 
-            # Validate downloaded audio stream and signal
+
             val_meta = validate_audio_file(temp_dest, min_bytes=5000, min_mean_volume_db=-45.0)
             temp_dest.replace(destination)
-            log(f"✅ Verified authentic Qur'an recitation: Surah {surah}:{ayah} ({val_meta['duration']:.2f}s).")
+            log(f"Verified authentic Qur'an recitation: Surah {surah}:{ayah} ({val_meta['duration']:.2f}s).")
             return {
                 "audio_path": str(destination),
                 "duration": float(val_meta["duration"]),
@@ -146,7 +145,7 @@ def _download_recitation(surah: int, ayah: int, destination: Path) -> Dict[str, 
             }
         except Exception as e:
             last_error = str(e)
-            log(f"⚠️ Recitation download attempt failed ({url}): {e}", level="WARNING")
+            log(f"Recitation download attempt failed ({url}): {e}", level="WARNING")
 
     raise RuntimeError(
         f"Failed to acquire authentic Qur'an recitation for {surah}:{ayah}: {last_error}. "
@@ -174,7 +173,7 @@ def prepare_quran_recitation(item: Dict[str, Any]) -> Dict[str, Any]:
                 "codec": val_meta["codec"],
                 "mean_volume_db": val_meta["mean_volume_db"],
             }
-            log(f"📖 Qur'an recitation cache verified: Surah {surah}:{ayah} ({result['duration']:.2f}s).")
+            log(f"Qur'an recitation cache verified: Surah {surah}:{ayah} ({result['duration']:.2f}s).")
         except Exception as exc:
             log(f"Cached Qur'an recitation failed validation; replacing it: {exc}", level="WARNING")
             destination.unlink(missing_ok=True)
@@ -203,5 +202,4 @@ def prepare_quran_recitation(item: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
-# Backward compatibility alias
 get_quran_recitation = prepare_quran_recitation

@@ -22,9 +22,7 @@ CATALOG_PATH = config.BASE_DIR / "assets" / "nasheeds" / "catalog.json"
 EMOTIONAL_CATEGORIES = frozenset({"forgiveness_repentance", "evening_adhkar"})
 SILENT_CATEGORIES = frozenset({"quranic_verses"})
 
-# ── Explicit Owner Track Allowlist ──────────────────────────────────────────
-# Strictly only these two tracks are permitted for Hadith and Dua.
-# Any other track (even if marked APPROVED in catalog) is strictly forbidden.
+
 PERMITTED_TRACK_IDS = frozenset({
     "personal_happy_01",
     "personal_emotional_02",
@@ -58,7 +56,7 @@ class NasheedEngine:
 
     def _load_catalog(self) -> Dict[str, Any]:
         if not self.catalog_path.is_file():
-            # If default catalog missing, return empty structure rather than crash if custom injected
+
             return {"tracks": []}
         try:
             with self.catalog_path.open("r", encoding="utf-8") as handle:
@@ -139,7 +137,7 @@ class NasheedEngine:
                 log(f"Existing personal audio failed validation; refreshing it: {exc}", level="WARNING")
                 path.unlink(missing_ok=True)
 
-        # Check alternative asset directories before Dropbox
+
         alt_paths = [
             config.BASE_DIR / "assets" / "nasheeds" / path.name,
             config.BASE_DIR / "assets" / "audio" / "nasheeds" / path.name,

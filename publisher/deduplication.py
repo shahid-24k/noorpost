@@ -25,7 +25,7 @@ def compute_dropbox_content_hash(file_path: Path) -> str:
     concatenates all block digests, and hashes the concatenated digests with SHA-256.
     Matches Dropbox FileMetadata.content_hash exactly.
     """
-    BLOCK_SIZE = 4 * 1024 * 1024  # 4 MB
+    BLOCK_SIZE = 4 * 1024 * 1024
     block_hashes = b""
     with open(file_path, "rb") as f:
         while True:
@@ -45,7 +45,7 @@ def normalize_caption(caption: str) -> str:
     """
     Normalize caption for similarity comparison:
     - Removes social media hashtags (#islam, #quran, etc.)
-    - Removes audio attribution / decorative footers (🎵 ...)
+    - Removes audio attribution / decorative footers ( ...)
     - Collapses whitespace and lowercases
     - Strips punctuation
     """
@@ -54,19 +54,18 @@ def normalize_caption(caption: str) -> str:
 
     text = caption.strip()
 
-    # Remove audio attribution
+
     text = re.sub(r"🎵[^\n]*", "", text)
     text = re.sub(r"Audio:[^\n]*", "", text, flags=re.IGNORECASE)
 
-    # Remove hashtags
+
     text = re.sub(r"#\w+", "", text)
 
-    # Remove emojis and miscellaneous symbols
-    # Keep Arabic characters, alphanumeric, basic punctuation
+
     text = re.sub(r"[\r\n\t]+", " ", text)
     text = re.sub(r"\s+", " ", text).strip().lower()
 
-    # Strip basic ASCII punctuation for fuzzy matching
+
     text = re.sub(r"[.,!?;:\"'()\[\]{}]", "", text)
     return text.strip()
 
@@ -77,7 +76,6 @@ def compute_caption_hash(caption: str) -> str:
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()
 
 
-# Regexes for extracting Islamic content references
 QURAN_REGEX = re.compile(
     r"(?:qur'?an|surah|surat)\s+(?:al-?[a-z]+\s+)?(?:(\d{1,3})[:\s]+)?(\d{1,3})",
     re.IGNORECASE,
@@ -145,7 +143,7 @@ class DeduplicationEngine:
         for item in inventory_items:
             sha = item.get("sha256", "")
             if not sha:
-                # If sha256 is missing, fall back to unique filename
+
                 sha = f"unknown_{item.get('filename')}"
             by_sha.setdefault(sha, []).append(item)
 
@@ -154,14 +152,14 @@ class DeduplicationEngine:
         duplicate_count = 0
         similar_count = 0
 
-        # Pass 1: Binary Exact Match
+
         for sha, group in by_sha.items():
-            # Sort by filename so canonical selection is deterministic
+
             sorted_group = sorted(group, key=lambda x: x.get("filename", ""))
             canonical = sorted_group[0]
             canonical_fn = canonical.get("filename", "")
 
-            # Canonical entry
+
             c_copy = dict(canonical)
             c_copy["is_canonical"] = True
             c_copy["canonical_source_id"] = sha
@@ -170,7 +168,7 @@ class DeduplicationEngine:
             processed.append(c_copy)
             canonical_count += 1
 
-            # Exact duplicates
+
             for dup in sorted_group[1:]:
                 d_copy = dict(dup)
                 d_copy["is_canonical"] = False
@@ -181,7 +179,7 @@ class DeduplicationEngine:
                 processed.append(d_copy)
                 duplicate_count += 1
 
-        # Pass 2: Semantic Content Reference and Caption Similarity Detection
+
         by_ref: Dict[str, List[Dict[str, Any]]] = {}
         canonical_items = [p for p in processed if p.get("is_canonical")]
         seen_pairs: Set[Tuple[str, str]] = set()
@@ -193,7 +191,7 @@ class DeduplicationEngine:
                 item["content_reference"] = ref
                 by_ref.setdefault(ref, []).append(item)
 
-        # Flag semantically similar videos by reference
+
         for ref, group in by_ref.items():
             if len(group) > 1:
                 for member in group[1:]:
@@ -204,7 +202,7 @@ class DeduplicationEngine:
                         member["semantic_similar_to"] = group[0].get("filename")
                         member["semantic_reference"] = ref
 
-        # Also detect high caption similarity among canonical items not already linked
+
         for i in range(len(canonical_items)):
             for j in range(i + 1, len(canonical_items)):
                 item1 = canonical_items[i]

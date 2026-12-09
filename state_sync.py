@@ -66,7 +66,7 @@ class StateSyncManager:
             from instagram import get_dropbox_client
             return get_dropbox_client()
         except Exception as e:
-            log(f"❌ Dropbox client initialization failed with configured credentials: {e}", level="ERROR")
+            log(f"Dropbox client initialization failed with configured credentials: {e}", level="ERROR")
             if fail_closed and not getattr(config, "PREVIEW_ONLY", False):
                 raise RuntimeError(
                     f"Dropbox client initialization failed with configured credentials: {e}. "
@@ -74,7 +74,7 @@ class StateSyncManager:
                 ) from e
             return None
 
-    # ── State Pull (Run at beginning of workflow) ────────────────────────────────
+
     def pull_state(self, fail_closed: bool = True) -> Dict[str, Any]:
         """
         Download the persistent state file from Dropbox and sync into local SQLite.
@@ -87,15 +87,15 @@ class StateSyncManager:
 
         if dbx:
             try:
-                log(f"☁️  Checking Dropbox for persistent state file ({DROPBOX_STATE_FILE})...")
+                log(f"Checking Dropbox for persistent state file ({DROPBOX_STATE_FILE})...")
                 metadata, response = dbx.files_download(DROPBOX_STATE_FILE)
                 content_str = response.content.decode("utf-8")
                 state_data = json.loads(content_str)
                 self.current_rev = getattr(metadata, "rev", None) if metadata is not None else None
                 self.pull_succeeded = True
-                log(f"✅ Persistent state successfully downloaded from Dropbox (rev: {self.current_rev}, last synced: {state_data.get('last_sync')}).")
+                log(f"Persistent state successfully downloaded from Dropbox (rev: {self.current_rev}, last synced: {state_data.get('last_sync')}).")
 
-                # Ingest results written by Make.com scenario from /NoorPost_Results
+
                 state_data = self.ingest_make_results(dbx, state_data)
 
             except Exception as e:
@@ -110,12 +110,12 @@ class StateSyncManager:
                     pass
 
                 if "not_found" in err_str or "path/not_found" in err_str or "does not exist" in err_str or is_not_found:
-                    log("ℹ️  Remote state not found on Dropbox (initial clean setup). Initializing fresh state.", level="INFO")
+                    log("ℹ  Remote state not found on Dropbox (initial clean setup). Initializing fresh state.", level="INFO")
                     state_data = self._initial_state()
                     self.pull_succeeded = True
                 else:
                     self.pull_failed = True
-                    log(f"❌ Failed to download persistent state from Dropbox: {e}", level="ERROR")
+                    log(f"Failed to download persistent state from Dropbox: {e}", level="ERROR")
                     if fail_closed and not getattr(config, "PREVIEW_ONLY", False):
                         raise RuntimeError(
                             f"Persistent state download failed from Dropbox: {e}. "
@@ -123,7 +123,7 @@ class StateSyncManager:
                         ) from e
 
         if not state_data:
-            # Fallback to local state if exists
+
             if self.local_file.exists():
                 try:
                     with open(self.local_file, "r", encoding="utf-8") as f:
@@ -133,14 +133,14 @@ class StateSyncManager:
             else:
                 state_data = self._initial_state()
 
-        # Save to local state file
+
         try:
             with open(self.local_file, "w", encoding="utf-8") as f:
                 json.dump(state_data, f, indent=2, ensure_ascii=False)
         except Exception as e:
             log(f"Warning: Could not write local state file: {e}", level="WARNING")
 
-        # Synchronize into local SQLite
+
         self._merge_into_sqlite(state_data)
         return state_data
 
@@ -163,7 +163,7 @@ class StateSyncManager:
             if not result_files:
                 return state_data
 
-            log(f"📥 Ingesting {len(result_files)} result file(s) from /NoorPost_Results...")
+            log(f"Ingesting {len(result_files)} result file(s) from /NoorPost_Results...")
 
             ledger_map = {}
             for item in state_data.get("publication_ledger", []):
@@ -204,7 +204,7 @@ class StateSyncManager:
                         }
                         ledger_map[chash or fn] = entry
 
-                    # Idempotently update without downgrading
+
                     if status == "PUBLISHED" or m_id:
                         entry["status"] = "PUBLISHED"
                         if m_id:
@@ -231,7 +231,7 @@ class StateSyncManager:
 
         return state_data
 
-    # ── State Push (Run at end of workflow) ──────────────────────────────────────
+
     def push_state(self, is_dry_run: bool = False) -> bool:
         """
         Export publication records from SQLite, merge with historical state to prevent data loss,
@@ -239,17 +239,17 @@ class StateSyncManager:
         Fails closed if state pull was not successful or state rev is missing.
         """
         if is_dry_run or getattr(config, "PREVIEW_ONLY", False):
-            log("ℹ️  Dry-run / preview mode active. Skipping persistent state push to Dropbox to protect production state.", level="INFO")
+            log("ℹ  Dry-run / preview mode active. Skipping persistent state push to Dropbox to protect production state.", level="INFO")
             return True
 
         if self.pull_failed:
-            log("⛔ State push rejected: state pull was not successful. Aborting push to prevent overwriting remote state with stale data.", level="ERROR")
+            log("State push rejected: state pull was not successful. Aborting push to prevent overwriting remote state with stale data.", level="ERROR")
             raise RuntimeError("State push rejected: state pull was not successful. Aborting to protect production state.")
 
         init_db()
         state_data = self._build_state_from_sqlite()
 
-        # Save locally
+
         try:
             with open(self.local_file, "w", encoding="utf-8") as f:
                 json.dump(state_data, f, indent=2, ensure_ascii=False)
@@ -257,7 +257,7 @@ class StateSyncManager:
             log(f"Warning: Could not write local state: {e}", level="WARNING")
 
         if not self._is_dropbox_configured():
-            log("ℹ️  Dropbox not configured; state saved locally only.", level="INFO")
+            log("ℹ  Dropbox not configured; state saved locally only.", level="INFO")
             return False
 
         dbx = self._get_dbx_client(fail_closed=True)
@@ -268,25 +268,25 @@ class StateSyncManager:
             import dropbox
             payload = json.dumps(state_data, indent=2, ensure_ascii=False).encode("utf-8")
 
-            # Compare-and-Swap (CAS) mode using Dropbox revision
+
             if self.current_rev:
                 mode = dropbox.files.WriteMode.update(self.current_rev)
             else:
                 mode = dropbox.files.WriteMode("overwrite")
 
-            log(f"☁️  Uploading persistent state to Dropbox (CAS mode: {mode}): {DROPBOX_STATE_FILE}...")
+            log(f"Uploading persistent state to Dropbox (CAS mode: {mode}): {DROPBOX_STATE_FILE}...")
             dbx.files_upload(
                 payload,
                 DROPBOX_STATE_FILE,
                 mode=mode
             )
-            log("✅ Persistent state uploaded to Dropbox successfully with Compare-and-Swap verification.")
+            log("Persistent state uploaded to Dropbox successfully with Compare-and-Swap verification.")
             return True
         except Exception as e:
-            log(f"⚠️  Failed to upload state to Dropbox: {e}", level="WARNING")
+            log(f"Failed to upload state to Dropbox: {e}", level="WARNING")
             return False
 
-    # ── Internal Helpers ─────────────────────────────────────────────────────────
+
     def _initial_state(self) -> Dict[str, Any]:
         return {
             "version": "2.0",
@@ -315,7 +315,7 @@ class StateSyncManager:
         with _get_connection() as conn:
             cursor = conn.cursor()
 
-            # 1. Reconcile published_content (v2.0 format)
+
             pub_content = state_data.get("published_content", [])
             merged_content_count = 0
             if pub_content:
@@ -329,10 +329,10 @@ class StateSyncManager:
                         cursor.execute("""
                             UPDATE duas_meta
                             SET times_used = CASE WHEN times_used > ? THEN times_used ELSE ? END,
-                                last_used_at = CASE 
-                                    WHEN last_used_at IS NULL THEN ? 
-                                    WHEN ? > last_used_at THEN ? 
-                                    ELSE last_used_at 
+                                last_used_at = CASE
+                                    WHEN last_used_at IS NULL THEN ?
+                                    WHEN ? > last_used_at THEN ?
+                                    ELSE last_used_at
                                 END
                             WHERE content_hash = ?
                         """, (r_times, r_times, r_last, r_last, r_last, chash))
@@ -342,17 +342,17 @@ class StateSyncManager:
                         cursor.execute("""
                             UPDATE duas_meta
                             SET times_used = CASE WHEN times_used > ? THEN times_used ELSE ? END,
-                                last_used_at = CASE 
-                                    WHEN last_used_at IS NULL THEN ? 
-                                    WHEN ? > last_used_at THEN ? 
-                                    ELSE last_used_at 
+                                last_used_at = CASE
+                                    WHEN last_used_at IS NULL THEN ?
+                                    WHEN ? > last_used_at THEN ?
+                                    ELSE last_used_at
                                 END
                             WHERE content_uid = ?
                         """, (r_times, r_times, r_last, r_last, r_last, str(c_uid)))
                         if cursor.rowcount > 0:
                             merged_content_count += 1
 
-            # 2. Reconcile legacy published_content_ids (v1.0 format)
+
             legacy_ids = state_data.get("published_content_ids", [])
             if legacy_ids and not pub_content:
                 for cid in legacy_ids:
@@ -373,7 +373,7 @@ class StateSyncManager:
                     if cursor.rowcount > 0:
                         merged_content_count += 1
 
-            # 3. Reconcile repurpose_sources
+
             rep_sources = state_data.get("repurpose_sources", [])
             if rep_sources:
                 cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='repurpose_sources'")
@@ -389,10 +389,10 @@ class StateSyncManager:
                                 duration, language, rights_confirmed, status, created_at, updated_at
                             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             ON CONFLICT(source_id) DO UPDATE SET
-                                status = CASE 
-                                    WHEN excluded.status IN ('PROCESSED', 'COMPLETED', 'ARCHIVED') THEN excluded.status 
-                                    WHEN repurpose_sources.status IN ('PROCESSED', 'COMPLETED', 'ARCHIVED') THEN repurpose_sources.status 
-                                    ELSE excluded.status 
+                                status = CASE
+                                    WHEN excluded.status IN ('PROCESSED', 'COMPLETED', 'ARCHIVED') THEN excluded.status
+                                    WHEN repurpose_sources.status IN ('PROCESSED', 'COMPLETED', 'ARCHIVED') THEN repurpose_sources.status
+                                    ELSE excluded.status
                                 END,
                                 title = COALESCE(excluded.title, repurpose_sources.title),
                                 channel = COALESCE(excluded.channel, repurpose_sources.channel),
@@ -407,7 +407,7 @@ class StateSyncManager:
                             src.get("updated_at", datetime.now().isoformat())
                         ))
 
-            # 4. Reconcile repurpose_clips
+
             rep_clips = state_data.get("repurpose_clips", [])
             if rep_clips:
                 cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='repurpose_clips'")
@@ -417,7 +417,7 @@ class StateSyncManager:
                         if not c_id:
                             continue
 
-                        # Ensure valid source_id foreign key
+
                         src_fk = clip.get("source_id")
                         if not isinstance(src_fk, int) or src_fk <= 0:
                             cursor.execute("SELECT id FROM repurpose_sources LIMIT 1")
@@ -440,10 +440,10 @@ class StateSyncManager:
                                 created_at, updated_at
                             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             ON CONFLICT(clip_id) DO UPDATE SET
-                                status = CASE 
-                                    WHEN excluded.status IN ('UPLOADED', 'HANDED_OFF_TO_MAKE', 'COMPLETED') THEN excluded.status 
-                                    WHEN repurpose_clips.status IN ('UPLOADED', 'HANDED_OFF_TO_MAKE', 'COMPLETED') THEN repurpose_clips.status 
-                                    ELSE excluded.status 
+                                status = CASE
+                                    WHEN excluded.status IN ('UPLOADED', 'HANDED_OFF_TO_MAKE', 'COMPLETED') THEN excluded.status
+                                    WHEN repurpose_clips.status IN ('UPLOADED', 'HANDED_OFF_TO_MAKE', 'COMPLETED') THEN repurpose_clips.status
+                                    ELSE excluded.status
                                 END,
                                 dropbox_url = COALESCE(excluded.dropbox_url, repurpose_clips.dropbox_url),
                                 dropbox_id = COALESCE(excluded.dropbox_id, repurpose_clips.dropbox_id),
@@ -461,7 +461,7 @@ class StateSyncManager:
                             clip.get("updated_at", datetime.now().isoformat())
                         ))
 
-            # 5. Reconcile published_clips list
+
             pub_clips = state_data.get("published_clips", [])
             if pub_clips:
                 cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='repurpose_clips'")
@@ -473,7 +473,7 @@ class StateSyncManager:
                             WHERE clip_id = ? AND status NOT IN ('UPLOADED', 'HANDED_OFF_TO_MAKE', 'COMPLETED')
                         """, (datetime.now().isoformat(), str(pc_id)))
 
-            # 6. Reconcile nasheed_history
+
             nash_hist = state_data.get("nasheed_history", [])
             if nash_hist:
                 cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='nasheed_usage'")
@@ -492,7 +492,7 @@ class StateSyncManager:
                             VALUES (?, ?, ?, ?, ?)
                             ON CONFLICT(track_id) DO UPDATE SET
                                 times_used = CASE WHEN nasheed_usage.times_used > excluded.times_used THEN nasheed_usage.times_used ELSE excluded.times_used END,
-                                last_used_at = CASE 
+                                last_used_at = CASE
                                     WHEN nasheed_usage.last_used_at IS NULL THEN excluded.last_used_at
                                     WHEN excluded.last_used_at > nasheed_usage.last_used_at THEN excluded.last_used_at
                                     ELSE nasheed_usage.last_used_at
@@ -500,7 +500,7 @@ class StateSyncManager:
                                 track_title = COALESCE(excluded.track_title, nasheed_usage.track_title)
                         """, (t_id, t_title, t_times, t_last, t_created))
 
-            # 7. Reconcile autopilot queue
+
             ap_items = state_data.get("autopilot_queue", [])
             if ap_items:
                 cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='autopilot_queue'")
@@ -517,10 +517,10 @@ class StateSyncManager:
                                 channel, rights_confirmed, preferred_start, preferred_end, clip_ids
                             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             ON CONFLICT(source_hash) DO UPDATE SET
-                                status = CASE 
-                                    WHEN excluded.status IN ('COMPLETED', 'SKIPPED') THEN excluded.status 
-                                    WHEN autopilot_queue.status IN ('COMPLETED', 'SKIPPED') THEN autopilot_queue.status 
-                                    ELSE excluded.status 
+                                status = CASE
+                                    WHEN excluded.status IN ('COMPLETED', 'SKIPPED') THEN excluded.status
+                                    WHEN autopilot_queue.status IN ('COMPLETED', 'SKIPPED') THEN autopilot_queue.status
+                                    ELSE excluded.status
                                 END,
                                 num_clips_produced = CASE WHEN autopilot_queue.num_clips_produced > excluded.num_clips_produced THEN autopilot_queue.num_clips_produced ELSE excluded.num_clips_produced END,
                                 completed_at = COALESCE(excluded.completed_at, autopilot_queue.completed_at),
@@ -541,7 +541,7 @@ class StateSyncManager:
                             ap.get("clip_ids")
                         ))
 
-            # 8. Reconcile publication history (prevents duplicates across runner instances)
+
             pub_hist = state_data.get("publications", [])
             if pub_hist:
                 cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='publication_history'")
@@ -554,7 +554,7 @@ class StateSyncManager:
                         r_url = pub.get("remote_url")
                         r_id = pub.get("remote_id")
 
-                        # Query by remote_id or (video_id, platform, attempted_at) to ensure idempotency
+
                         already_recorded = False
                         if r_id:
                             cursor.execute("SELECT id FROM publication_history WHERE remote_id = ? AND platform = ?", (r_id, plat))
@@ -576,7 +576,7 @@ class StateSyncManager:
 
             conn.commit()
             if merged_content_count > 0:
-                log(f"🗄️  Merged {merged_content_count} published content record(s) into SQLite.")
+                log(f"Merged {merged_content_count} published content record(s) into SQLite.")
 
     def _build_state_from_sqlite(self) -> Dict[str, Any]:
         """
@@ -593,7 +593,7 @@ class StateSyncManager:
         nasheed_history_map: Dict[str, Dict[str, Any]] = {}
         publication_ledger_map: Dict[str, Dict[str, Any]] = {}
 
-        # 1. Load existing historical state from local state file if present
+
         if self.local_file.exists():
             try:
                 with open(self.local_file, "r", encoding="utf-8") as f:
@@ -628,11 +628,11 @@ class StateSyncManager:
             except Exception as e:
                 log(f"Warning: Could not read prior local state file for merge: {e}", level="WARNING")
 
-        # 2. Query current SQLite tables and idempotently merge / update
+
         with _get_connection() as conn:
             cursor = conn.cursor()
 
-            # 2a. duas_meta
+
             cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='duas_meta'")
             if cursor.fetchone():
                 cursor.execute("""
@@ -655,7 +655,7 @@ class StateSyncManager:
                     if r_dict.get("content_hash"):
                         published_ids_set.add(str(r_dict["content_hash"]))
 
-            # 2b. publication_history
+
             cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='publication_history'")
             if cursor.fetchone():
                 cursor.execute("""
@@ -671,7 +671,7 @@ class StateSyncManager:
                     pkey = p_dict.get("remote_id") or f"{p_dict.get('video_id')}_{p_dict.get('platform')}_{p_dict.get('attempted_at')}"
                     publications_map[pkey] = p_dict
 
-            # 2c. repurpose_clips
+
             cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='repurpose_clips'")
             if cursor.fetchone():
                 cursor.execute("""
@@ -689,7 +689,7 @@ class StateSyncManager:
                         if c_dict.get("status") in ("UPLOADED", "HANDED_OFF_TO_MAKE", "COMPLETED"):
                             published_clips_set.add(cid)
 
-            # 2d. repurpose_sources
+
             cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='repurpose_sources'")
             if cursor.fetchone():
                 cursor.execute("""
@@ -702,7 +702,7 @@ class StateSyncManager:
                     if sid:
                         repurpose_sources_map[sid] = s_dict
 
-            # 2e. autopilot_queue
+
             cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='autopilot_queue'")
             if cursor.fetchone():
                 cursor.execute("""
@@ -717,7 +717,7 @@ class StateSyncManager:
                     if shash:
                         autopilot_queue_map[shash] = ap_dict
 
-            # 2f. nasheed_usage
+
             cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='nasheed_usage'")
             if cursor.fetchone():
                 cursor.execute("""
@@ -750,5 +750,4 @@ class StateSyncManager:
         }
 
 
-# Global singleton instance
 state_manager = StateSyncManager()

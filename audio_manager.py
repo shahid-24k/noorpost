@@ -86,7 +86,7 @@ def validate_audio_file(
     if dur <= 0.0 or channels <= 0:
         raise RuntimeError(f"Audio stream has invalid duration ({dur}s) or channels ({channels}): {p.name}")
 
-    # Volume signal check using ffmpeg volumedetect
+
     vol_cmd = [
         ffmpeg, "-hide_banner", "-nostats", "-i", str(p),
         "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-",
@@ -172,7 +172,7 @@ def validate_mp4_audio(
         if format_dur < expected_min_duration:
             return False, f"Rendered MP4 duration ({format_dur:.2f}s) is less than expected ({expected_min_duration:.2f}s)", {}
 
-        # Signal check using ffmpeg volumedetect
+
         vol_cmd = [
             ffmpeg, "-i", str(p),
             "-af", "volumedetect",
@@ -212,11 +212,11 @@ def validate_mp4_audio(
             "max_volume_db": max_vol
         }
 
-        log(f"✅ MP4 Audio Validation passed: codec={audio_codec}, dur={format_dur:.1f}s, vol={mean_vol:.1f}dB")
+        log(f"MP4 Audio Validation passed: codec={audio_codec}, dur={format_dur:.1f}s, vol={mean_vol:.1f}dB")
         return True, "MP4 audio and video streams valid and audible", meta
 
     except Exception as e:
-        log(f"⚠️  Audio validation exception: {e}", level="WARNING")
+        log(f"Audio validation exception: {e}", level="WARNING")
         return False, f"Validation exception: {e}", {}
 
 

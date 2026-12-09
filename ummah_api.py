@@ -31,7 +31,7 @@ BASE_URL = "https://ummahapi.com"
 CACHE_DIR = Path("assets/cache")
 CACHE_FILE = CACHE_DIR / "ummah_cache.json"
 
-# STRICT RULE: Only Bukhari and Muslim are permitted.
+
 ALLOWED_HADITH_COLLECTIONS = frozenset({"bukhari", "muslim"})
 
 COLLECTION_DISPLAY_NAMES = {
@@ -40,17 +40,53 @@ COLLECTION_DISPLAY_NAMES = {
 }
 
 
+_URDU_ONLY_CHARS = re.compile(r"[\u0679\u067E\u0686\u0698\u06AF\u06BA\u06C1\u06D2]")
+
+_KNOWN_HADITH_TRANSLITERATIONS = {
+    ("bukhari", "1"): "Innama al-a'malu bin-niyyat, wa innama likulli-mri'in ma nawa",
+    ("muslim", "15"): "Buniya al-Islamu 'ala khams",
+}
+
+_ARABIC_CHAR_MAP = {
+    "ا": "a", "أ": "a", "إ": "i", "آ": "aa", "ب": "b", "ت": "t", "ث": "th",
+    "ج": "j", "ح": "h", "خ": "kh", "د": "d", "ذ": "dh", "ر": "r", "ز": "z",
+    "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "'",
+    "غ": "gh", "ف": "f", "ق": "q", "ك": "k", "ل": "l", "م": "m", "ن": "n",
+    "ه": "h", "و": "w", "ي": "y", "ى": "a", "ة": "h", "ء": "'", "ئ": "'",
+    "ؤ": "'", "َ": "a", "ِ": "i", "ُ": "u", "ً": "an", "ٍ": "in", "ٌ": "un",
+    "ْ": "", "ّ": "", "ٰ": "a", "ـ": "",
+}
+
+
+def transliterate_arabic(text: str) -> str:
+    if not text:
+        return ""
+    words = []
+    for word in text.strip().split():
+        out = []
+        for ch in word:
+            if ch in _ARABIC_CHAR_MAP:
+                out.append(_ARABIC_CHAR_MAP[ch])
+            elif ch.isalnum():
+                out.append(ch)
+        cleaned = "".join(out).strip("-")
+        if cleaned:
+            words.append(cleaned)
+    result = " ".join(words)
+    return result[:1].upper() + result[1:] if result else ""
+
+
 def normalize_arabic(text: str) -> str:
     """Strip Arabic tashkeel (diacritics) and tatweel for robust text comparison."""
     if not text:
         return ""
-    # Strip harakat / diacritics: Fathatan, Dammatan, Kasratan, Fatha, Damma, Kasra, Shadda, Sukun, etc.
+
     cleaned = re.sub(r'[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]', '', text)
-    # Normalize alef variants
+
     cleaned = re.sub(r'[إأآٱ]', 'ا', cleaned)
-    # Normalize taa marbuta
+
     cleaned = cleaned.replace('ة', 'ه').replace('ى', 'ي')
-    # Collapse multiple whitespaces
+
     return re.sub(r'\s+', ' ', cleaned).strip()
 
 
@@ -60,14 +96,14 @@ class UmmahApiClient:
     ALLOWED_COLLECTIONS = ALLOWED_HADITH_COLLECTIONS
 
     def __init__(self, api_key: Optional[str] = None, base_url: str = BASE_URL, cache_file: Optional[Path] = None):
-        # Read API key from parameter, environment, or config without exposing it
+
         self.api_key = (api_key or os.getenv("UMMAH_API_KEY") or getattr(config, "UMMAH_API_KEY", "")).strip()
         self.base_url = base_url.rstrip("/")
         self.cache_file = Path(cache_file) if cache_file else CACHE_FILE
         self._cache = self._load_cache()
         self._last_request_time = 0.0
 
-    # ── Cache Management ─────────────────────────────────────────────────────
+
     def _load_cache(self) -> Dict[str, Any]:
         self.cache_file.parent.mkdir(parents=True, exist_ok=True)
         if self.cache_file.exists():
@@ -107,21 +143,21 @@ class UmmahApiClient:
             headers["X-API-Key"] = self.api_key
         return headers
 
-    # ── Network Request Helper ───────────────────────────────────────────────
+
     def _make_request(self, endpoint: str, params: Optional[Dict[str, Any]] = None, max_retries: int = 3) -> Optional[Dict[str, Any]]:
         """Authenticated request with rate limit pacing (1 req/sec) and caching."""
         clean_endpoint = endpoint.lstrip("/")
         url = f"{self.base_url}/{clean_endpoint}"
         cache_key = f"{url}?{json.dumps(params or {}, sort_keys=True)}"
 
-        # 1. Check in-memory / disk cache
+
         if cache_key in self._cache:
             entry = self._cache[cache_key]
             if isinstance(entry, dict) and "data" in entry and "cached_at" in entry:
                 return entry["data"]
             return entry
 
-        # 2. Rate pacing: minimum 1.0 second between outbound requests
+
         elapsed = time.time() - self._last_request_time
         if elapsed < 1.0:
             time.sleep(1.0 - elapsed)
@@ -163,7 +199,7 @@ class UmmahApiClient:
 
         return None
 
-    # ── Quran Endpoints ──────────────────────────────────────────────────────
+
     def get_surahs(self) -> Optional[List[Dict[str, Any]]]:
         """
         Fetch all 114 Surahs metadata from /api/quran/surahs.
@@ -198,7 +234,7 @@ class UmmahApiClient:
         if not (1 <= s_num <= 114):
             return None
 
-        # 1. Try direct ayah endpoint
+
         ayah_data = self._make_request(f"api/quran/surah/{s_num}/ayah/{a_num}")
         if ayah_data and isinstance(ayah_data, dict):
             surah_info = ayah_data.get("surah", {})
@@ -224,7 +260,7 @@ class UmmahApiClient:
                     "source_url": f"https://quran.com/{s_num}/{a_num}",
                 }
 
-        # 2. Fallback: fetch full surah and extract specific verse
+
         surah_data = self.get_surah(s_num)
         if not surah_data:
             return None
@@ -289,7 +325,7 @@ class UmmahApiClient:
             "source_url": f"https://quran.com/{s_num}/{a_num}",
         }
 
-    # ── Hadith Endpoints (STRICTLY Bukhari & Muslim Only) ─────────────────────
+
     def get_hadith_collections(self) -> Optional[List[Dict[str, Any]]]:
         """
         Fetch available Hadith collections from /api/hadith/collections.
@@ -315,7 +351,7 @@ class UmmahApiClient:
         col_clean = str(collection).lower().strip()
         if col_clean not in ALLOWED_HADITH_COLLECTIONS:
             msg = f"Hadith collection '{collection}' is strictly forbidden. Only {sorted(ALLOWED_HADITH_COLLECTIONS)} are permitted."
-            log(f"⛔ {msg}", level="ERROR")
+            log(f"{msg}", level="ERROR")
             raise ValueError(msg)
 
         params = {"page": int(page), "limit": int(limit)}
@@ -330,7 +366,7 @@ class UmmahApiClient:
         col_clean = str(collection).lower().strip()
         if col_clean not in ALLOWED_HADITH_COLLECTIONS:
             msg = f"Hadith collection '{collection}' is strictly forbidden. Only {sorted(ALLOWED_HADITH_COLLECTIONS)} are permitted."
-            log(f"⛔ {msg}", level="ERROR")
+            log(f"{msg}", level="ERROR")
             raise ValueError(msg)
 
         try:
@@ -349,7 +385,7 @@ class UmmahApiClient:
             log(f"Hadith {col_clean}:{num} has empty text. Rejecting.", level="WARNING")
             return None
 
-        # Clean HTML artifacts if present (e.g. <br>, \n)
+
         arabic = re.sub(r'<[^>]+>', ' ', arabic).strip()
         english = re.sub(r'<[^>]+>', ' ', english).strip()
 
@@ -363,7 +399,7 @@ class UmmahApiClient:
             "arabic": arabic,
             "translation": english,
             "grade": grade,
-            "is_sahih": True,  # Bukhari and Muslim possess universal consensus of Sahih
+            "is_sahih": True,
             "source": f"{col_display} {num}",
             "source_url": f"https://sunnah.com/{col_clean}:{num}",
         }
@@ -377,14 +413,14 @@ class UmmahApiClient:
         col_clean = (collection or random.choice(list(ALLOWED_HADITH_COLLECTIONS))).lower().strip()
         if col_clean not in ALLOWED_HADITH_COLLECTIONS:
             msg = f"Hadith collection '{collection}' is strictly forbidden. Only {sorted(ALLOWED_HADITH_COLLECTIONS)} are permitted."
-            log(f"⛔ {msg}", level="ERROR")
+            log(f"{msg}", level="ERROR")
             raise ValueError(msg)
 
         data = self._make_request("api/hadith/random", params={"collection": col_clean})
         if not data or not isinstance(data, dict):
             return None
 
-        # Double check returned collection to ensure it strictly matches
+
         returned_col = str(data.get("collection", "")).lower().strip()
         if returned_col not in ALLOWED_HADITH_COLLECTIONS:
             log(f"UmmahAPI returned unexpected collection '{returned_col}'. Rejecting.", level="WARNING")
@@ -414,7 +450,7 @@ class UmmahApiClient:
             "source_url": f"https://sunnah.com/{returned_col}:{num}",
         }
 
-    # ── Verification Methods (Strict Religious Integrity Guardrails) ─────────
+
     def verify_quran_reference(
         self,
         surah_number: int,
@@ -439,7 +475,7 @@ class UmmahApiClient:
         if candidate_arabic:
             norm_cand = normalize_arabic(candidate_arabic)
             norm_auth = normalize_arabic(ayah["arabic"])
-            # Check if candidate matches or is contained in authentic verse
+
             if norm_cand not in norm_auth and norm_auth not in norm_cand:
                 return False, f"Arabic text mismatch for Qur'an {surah_number}:{ayah_number}.", None
 
@@ -472,7 +508,7 @@ class UmmahApiClient:
         if not hadith:
             return False, f"{COLLECTION_DISPLAY_NAMES.get(col, col)} #{number} not found on UmmahAPI.", None
 
-        # Verify not explicitly marked unauthentic
+
         grade_str = str(hadith.get("grade", "")).lower()
         if any(neg in grade_str for neg in ["da'if", "daeef", "weak", "mawdu", "fabricated", "munkar"]):
             return False, f"Narration marked non-Sahih: {hadith.get('grade')}", None
@@ -480,9 +516,9 @@ class UmmahApiClient:
         if candidate_arabic:
             norm_cand = normalize_arabic(candidate_arabic)
             norm_auth = normalize_arabic(hadith["arabic"])
-            # Check overlap / match
+
             if norm_cand not in norm_auth and norm_auth not in norm_cand:
-                # If neither is fully substring of another, check for key phrase match (>20 chars)
+
                 snippet = norm_cand[:30]
                 if snippet not in norm_auth:
                     return False, f"Arabic text does not match authentic narration in {hadith['source']}.", None
@@ -505,8 +541,10 @@ class UmmahApiClient:
 
         if not arabic:
             return False, "Missing Arabic text."
+        if _URDU_ONLY_CHARS.search(arabic):
+            return False, "Non-Arabic (Urdu) characters detected in Arabic field."
 
-        # Hadith check
+
         raw_col = str(item.get("hadith_collection") or "").lower().strip()
         col = ""
         if "bukhari" in raw_col:
@@ -516,7 +554,7 @@ class UmmahApiClient:
         elif raw_col:
             return False, f"Hadith collection '{raw_col}' is strictly forbidden. Only Bukhari and Muslim are allowed."
         else:
-            # Check source text for collection name
+
             src_lower = source.lower()
             if "bukhari" in src_lower:
                 col = "bukhari"
@@ -526,34 +564,36 @@ class UmmahApiClient:
                 return False, f"Forbidden Hadith collection detected in '{source}'. Only Bukhari and Muslim are permitted."
 
         if col:
-            # Collection MUST be bukhari or muslim
+
             if col not in ALLOWED_HADITH_COLLECTIONS:
                 return False, f"Hadith collection '{col}' is strictly forbidden. Only Bukhari and Muslim are allowed."
             return True, f"Verified Sahih collection: {COLLECTION_DISPLAY_NAMES.get(col, col)}"
 
-        # Quran check
+
         surah_num = item.get("surah_name") or item.get("surah_number")
         ayah_num = item.get("verse_number")
         if category == "quranic_verses" or "qur'an" in source.lower():
-            # Ensure valid citation exists
+
             if not source or ("qur'an" not in source.lower() and "surah" not in str(surah_num).lower()):
                 return False, "Quranic content missing authentic citation."
 
         return True, "Content item verified."
 
-    # ── Record Formatting Helpers ────────────────────────────────────────────
+
     def format_quran_record(self, surah_number: int, ayah_number: int) -> Optional[Dict[str, Any]]:
         """Build a NoorPost content item from verified Quran ayah."""
         ok, reason, ayah = self.verify_quran_reference(surah_number, ayah_number)
         if not ok or not ayah:
-            log(f"⚠️  Quran record format failed: {reason}", level="WARNING")
+            log(f"Quran record format failed: {reason}", level="WARNING")
             return None
+
+        translit = (ayah.get("transliteration") or "").strip() or transliterate_arabic(ayah["arabic"])
 
         return {
             "type": "Qur'anic Verse",
             "category": "quranic_verses",
             "arabic": ayah["arabic"],
-            "transliteration": ayah.get("transliteration", ""),
+            "transliteration": translit,
             "translation": ayah["translation"],
             "source": ayah["source"],
             "source_url": ayah["source_url"],
@@ -568,14 +608,22 @@ class UmmahApiClient:
         """Build a NoorPost content item from verified Sahih Bukhari or Muslim hadith."""
         ok, reason, hadith = self.verify_hadith_reference(collection, number)
         if not ok or not hadith:
-            log(f"⚠️  Hadith record format failed: {reason}", level="WARNING")
+            log(f"Hadith record format failed: {reason}", level="WARNING")
             return None
+
+        col_key = str(hadith.get("collection", "")).lower()
+        num_key = str(hadith.get("hadith_number", ""))
+        translit = (
+            _KNOWN_HADITH_TRANSLITERATIONS.get((col_key, num_key))
+            or (hadith.get("transliteration") or "").strip()
+            or transliterate_arabic(hadith["arabic"])
+        )
 
         return {
             "type": "Prophetic Teaching",
             "category": "prophetic_hadith",
             "arabic": hadith["arabic"],
-            "transliteration": "",
+            "transliteration": translit,
             "translation": hadith["translation"],
             "source": hadith["source"],
             "source_url": hadith["source_url"],
@@ -587,5 +635,4 @@ class UmmahApiClient:
         }
 
 
-# Global singleton client
 ummah_api = UmmahApiClient()

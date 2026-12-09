@@ -59,9 +59,7 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
 FONTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# ─────────────────────────────────────────────
-# MAY THEMES & RENDER PRESETS
-# ─────────────────────────────────────────────
+
 THEMES: Dict[str, Dict[str, Any]] = {
     "dark-gold": {
         "name": "Dark Gold (May Classic)",
@@ -130,7 +128,7 @@ _THEME_ALIAS_TO_MAY = {
     "emerald-serenity": "green",
     "peaceful-nature": "green",
     "pure-black": "pure-black",
-    "minimal-white": "dark-gold",  # Keep authentic dark May look unless pure-black/navy/green
+    "minimal-white": "dark-gold",
     "ramadan-eid": "dark-gold",
 }
 
@@ -226,10 +224,6 @@ def _normalize_theme_dict(theme: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-# ─────────────────────────────────────────────
-# TYPOGRAPHY & DECORATION HELPERS
-# ─────────────────────────────────────────────
-
 def shape_arabic(text: str) -> str:
     """Shape Arabic ligatures and resolve RTL bidi ordering."""
     if not text:
@@ -319,10 +313,6 @@ def ornament(
     draw.line([(cx - width // 2, y - 10), (cx + width // 2, y - 10)], fill=color, width=1)
 
 
-# ─────────────────────────────────────────────
-# MAY FRAME RENDERER
-# ─────────────────────────────────────────────
-
 def _compute_may_layout(
     dua: Dict[str, Any],
     font_arabic_path: str,
@@ -341,18 +331,18 @@ def _compute_may_layout(
     gracefully steps down typography sizes only for extra-long Hadith/Verse passages
     so nothing clips past the bottom double border or overlaps the watermark.
     """
-    max_ar_w = W - 180   # 900px inside 40/54 double border
-    max_lat_w = W - 200  # 880px
-    max_y = H - 140      # Safe ceiling above bottom watermark (H - 85)
+    max_ar_w = W - 180
+    max_lat_w = W - 200
+    max_y = H - 140
 
     tiers = [
-        # Tier 0: Exact classic May sizes & vertical start
+
         {"y0": 120, "bism": 44, "ar": 54, "lg": 32, "sm": 20, "ar_gap": 14, "lat_gap": 14, "tr_gap": 8, "pad": 1.0},
-        # Tier 1: Slightly denser for medium-long texts
+
         {"y0": 105, "bism": 42, "ar": 46, "lg": 28, "sm": 19, "ar_gap": 12, "lat_gap": 12, "tr_gap": 7, "pad": 0.9},
-        # Tier 2: Compact for long Sahih Hadiths / Ayat
+
         {"y0": 95, "bism": 38, "ar": 38, "lg": 25, "sm": 18, "ar_gap": 10, "lat_gap": 10, "tr_gap": 6, "pad": 0.78},
-        # Tier 3: Ultra-compact fallback for very long single-frame passages
+
         {"y0": 85, "bism": 34, "ar": 32, "lg": 22, "sm": 16, "ar_gap": 8, "lat_gap": 8, "tr_gap": 5, "pad": 0.68},
     ]
 
@@ -471,13 +461,13 @@ def create_frame(
     img = Image.new("RGB", (W, H), BG)
     draw = ImageDraw.Draw(img)
 
-    # 1. Subtle radial gold glow
+
     for r in range(600, 0, -8):
         ratio = (1 - r / 600) ** 2
         c = tuple(int(BG[i] + (GOLD[i] - BG[i]) * ratio * 0.15) for i in range(3))
         draw.ellipse([cx - r, H // 3 - r // 2, cx + r, H // 3 + r // 2], fill=c)
 
-    # 2. Geometric double border
+
     p = 40
     draw.rectangle([p, p, W - p, H - p], outline=GDIM, width=1)
     draw.rectangle([p + 14, p + 14, W - p - 14, H - p - 14], outline=GDIM, width=1)
@@ -504,7 +494,7 @@ def create_frame(
 
     y = t["y0"]
 
-    # 3. Top Bismillah
+
     if show_bismillah and layout["bism_shaped"]:
         w_b, h_b = measure(draw, layout["bism_shaped"], f_bism)
         draw.text((cx - w_b // 2, y), layout["bism_shaped"], font=f_bism, fill=GOLD)
@@ -512,14 +502,14 @@ def create_frame(
         ornament(draw, cx, y, GDIM, 300)
         y += int(28 * pad)
 
-    # 4. Content Type Badge
+
     w_badge, h_badge = measure(draw, layout["badge"], f_sm)
     draw.text((cx - w_badge // 2, y), layout["badge"], font=f_sm, fill=GDIM)
     y += h_badge + int(22 * pad)
     ornament(draw, cx, y, GDIM, 200)
     y += int(32 * pad)
 
-    # 5. Arabic Text
+
     if layout["ar_lines"] and scene_mode in ("full", "scene1_arabic"):
         for ar_l in layout["ar_lines"]:
             w_l, h_l = measure(draw, ar_l, f_ar)
@@ -529,7 +519,7 @@ def create_frame(
         ornament(draw, cx, y, GDIM, 250)
         y += int(24 * pad)
 
-    # 6. Transliteration
+
     if layout["t_lines"] and scene_mode in ("full", "scene1_arabic"):
         for line in layout["t_lines"]:
             w_t, h_t = measure(draw, line, f_sm)
@@ -537,7 +527,7 @@ def create_frame(
             y += h_t + t["tr_gap"]
         y += int(18 * pad)
 
-    # 7. Quoted Translation
+
     if layout["tr_lines"] and scene_mode in ("full", "scene2_translation"):
         for line in layout["tr_lines"]:
             w_tr, h_tr = measure(draw, line, f_lg)
@@ -545,7 +535,7 @@ def create_frame(
             y += h_tr + t["lat_gap"]
         y += int(22 * pad)
 
-    # 8. Source Attribution
+
     if layout["src_lines"] and scene_mode in ("full", "scene2_translation"):
         ornament(draw, cx, y, GDIM, 180)
         y += int(20 * pad)
@@ -554,7 +544,7 @@ def create_frame(
             draw.text((cx - w_s // 2, y), line, font=f_sm, fill=GDIM)
             y += h_s + t["tr_gap"]
 
-    # Optional multi-scene indicator
+
     if scene_mode == "scene1_arabic":
         ind = "— PART 1 · ARABIC —"
         wi, _ = measure(draw, ind, f_sm)
@@ -564,7 +554,7 @@ def create_frame(
         wi, _ = measure(draw, ind, f_sm)
         draw.text((cx - wi // 2, H - 120), ind, font=f_sm, fill=GDIM)
 
-    # 9. May Watermark
+
     if show_watermark:
         wm = "NoorPost · Authentic Islamic Content"
         w_wm, _ = measure(draw, wm, f_sm)
@@ -597,10 +587,6 @@ def render_content_frame(
     )
 
 
-# ─────────────────────────────────────────────
-# POST-RENDER VALIDATION
-# ─────────────────────────────────────────────
-
 def validate_video_file(
     video_path: str,
     expected_width: int = 1080,
@@ -624,7 +610,7 @@ def validate_video_file(
     ffprobe = shutil.which("ffprobe")
     ffmpeg = shutil.which("ffmpeg")
     if not ffprobe or not ffmpeg:
-        log("⛔ ffprobe/ffmpeg missing: failing closed on video validation.", level="ERROR")
+        log("ffprobe/ffmpeg missing: failing closed on video validation.", level="ERROR")
         return False, "ffprobe and ffmpeg are required for video validation; failing closed.", {}
 
     import json
@@ -685,15 +671,11 @@ def validate_video_file(
             "duration": dur,
             "size_bytes": p.stat().st_size,
         }
-        log(f"✅ Video stream verified: {codec} {w}x{h} {pix_fmt} @ {fps:.1f}fps ({dur:.1f}s)")
+        log(f"Video stream verified: {codec} {w}x{h} {pix_fmt} @ {fps:.1f}fps ({dur:.1f}s)")
         return True, "Video stream verified successfully", meta
     except Exception as e:
         return False, f"Video validation exception: {e}", {}
 
-
-# ─────────────────────────────────────────────
-# MASTER VIDEO GENERATOR
-# ─────────────────────────────────────────────
 
 def generate_video(
     content: Dict[str, Any],
@@ -728,9 +710,9 @@ def generate_video(
 
     dua_type = content.get("type", content.get("dua_type", "Authentic Content"))
     source_ref = content.get("source", "Sahih")
-    log(f"🎬 Generating {preset_name.upper()} May video: [{dua_type}] {source_ref} (Theme: {resolved_theme.get('name', 'Dark Gold')})")
+    log(f"Generating {preset_name.upper()} May video: [{dua_type}] {source_ref} (Theme: {resolved_theme.get('name', 'Dark Gold')})")
 
-    # 1. Resolve Audio BEFORE/WITH Video Duration so Quran recitation isn't truncated
+
     is_quran = is_quranic_content(content)
     explicit_duration = duration
     target_duration = float(duration) if duration is not None else float(getattr(config, "VIDEO_DURATION", 15))
@@ -776,16 +758,16 @@ def generate_video(
 
     try:
         if is_quran:
-            # Synchronize video duration cleanly to authentic Quran recitation
+
             if explicit_duration is None:
                 target_duration = max(3.0, float(audio_clip.duration))
             else:
-                # Never slice off authentic recitation if longer than default unless explicit small test fixture
+
                 target_duration = max(float(explicit_duration), min(float(audio_clip.duration), float(explicit_duration)))
                 if float(audio_clip.duration) > target_duration and float(explicit_duration) >= 5.0:
                     target_duration = float(audio_clip.duration)
             final_audio = audio_clip.subclip(0, min(target_duration, audio_clip.duration)).volumex(vol)
-            log(f"🎙️  Qur'an recitation attached: {Path(audio_file).name} (dur: {target_duration:.2f}s, vol: {vol})")
+            log(f"Qur'an recitation attached: {Path(audio_file).name} (dur: {target_duration:.2f}s, vol: {vol})")
         else:
             if audio_clip.duration > start_time:
                 avail_end = min(audio_clip.duration, end_time) if end_time and end_time > start_time else audio_clip.duration
@@ -804,9 +786,9 @@ def generate_video(
             fade_in = min(0.8, target_duration / 5.0)
             fade_out = min(1.5, target_duration / 4.0)
             final_audio = segment.volumex(vol).audio_fadein(fade_in).audio_fadeout(fade_out)
-            log(f"🎵 Personal audio attached: {Path(audio_file).name} (dur: {target_duration:.1f}s, vol: {vol})")
+            log(f"Personal audio attached: {Path(audio_file).name} (dur: {target_duration:.1f}s, vol: {vol})")
 
-        # 2. Render May Visual Frame(s)
+
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         unique_id = uuid.uuid4().hex[:6]
         base_name = f"noorpost_{timestamp}_{unique_id}"
@@ -827,7 +809,7 @@ def generate_video(
         )
         preview_path = str(PREVIEWS_DIR / f"preview_{base_name}.jpg")
         preview_img.save(preview_path, "JPEG", quality=92)
-        log(f"🖼️  Preview saved: {preview_path}")
+        log(f"Preview saved: {preview_path}")
 
         fps = int(preset_cfg.get("fps", 24))
         out_path = str(OUTPUT_DIR / f"{base_name}.mp4")
@@ -862,7 +844,7 @@ def generate_video(
                 clips_to_close.extend([c1, c2, video_clip])
 
             video_clip = video_clip.set_fps(fps).set_audio(final_audio)
-            log(f"🎥 Encoding 1080x1920 May video ({preset_name} preset, {fps} fps, {target_duration:.1f}s)...")
+            log(f"Encoding 1080x1920 May video ({preset_name} preset, {fps} fps, {target_duration:.1f}s)...")
 
             ffmpeg_params = [
                 "-pix_fmt", "yuv420p",
@@ -885,7 +867,7 @@ def generate_video(
             except Exception:
                 pass
 
-    # 3. Fail-closed verification of rendered video and audio streams
+
     v_ok, v_err, _ = validate_video_file(
         out_path,
         expected_width=getattr(config, "VIDEO_WIDTH", 1080),
@@ -905,5 +887,5 @@ def generate_video(
         raise RuntimeError(f"Rendered video failed audio validation: {a_err}")
 
     file_size_kb = Path(out_path).stat().st_size // 1024
-    log(f"✅ May-style video produced and verified: {out_path} ({file_size_kb} KB)")
+    log(f"May-style video produced and verified: {out_path} ({file_size_kb} KB)")
     return out_path, preview_path

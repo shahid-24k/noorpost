@@ -1,5 +1,3 @@
-
-# ── Local DNS Resilience Fallback ──────────────────────────────────────────
 try:
     import socket
     _orig_getaddrinfo = socket.getaddrinfo
@@ -92,14 +90,14 @@ def upload_to_dropbox(
 
     last_error = ""
 
-    # Pre-upload integrity check: enforce video and audio validation before uploading
+
     try:
         from video_generator import validate_video_file
         from audio_manager import validate_mp4_audio
 
         v_ok, v_err, _ = validate_video_file(video_path)
         if not v_ok:
-            log(f"⛔ Pre-upload validation failed: {v_err}. Blocking upload to Dropbox.", level="ERROR")
+            log(f"Pre-upload validation failed: {v_err}. Blocking upload to Dropbox.", level="ERROR")
             return {
                 "success": False,
                 "platform": "dropbox_make",
@@ -110,7 +108,7 @@ def upload_to_dropbox(
 
         a_ok, a_err, _ = validate_mp4_audio(video_path)
         if not a_ok:
-            log(f"⛔ Pre-upload audio validation failed: {a_err}. Blocking upload to Dropbox.", level="ERROR")
+            log(f"Pre-upload audio validation failed: {a_err}. Blocking upload to Dropbox.", level="ERROR")
             return {
                 "success": False,
                 "platform": "dropbox_make",
@@ -119,7 +117,7 @@ def upload_to_dropbox(
                 "error": f"PRE_UPLOAD_AUDIO_VALIDATION_FAILED: {a_err}"
             }
     except Exception as e:
-        log(f"⛔ Pre-upload validation exception: {e}. Blocking upload to Dropbox.", level="ERROR")
+        log(f"Pre-upload validation exception: {e}. Blocking upload to Dropbox.", level="ERROR")
         return {
             "success": False,
             "platform": "dropbox_make",
@@ -140,7 +138,7 @@ def upload_to_dropbox(
 
     for attempt in range(1, max_retries + 1):
         try:
-            log(f"☁️  Uploading video to Dropbox (attempt {attempt}/{max_retries}): {dropbox_video_path}")
+            log(f"Uploading video to Dropbox (attempt {attempt}/{max_retries}): {dropbox_video_path}")
             dbx = get_dropbox_client()
 
             with open(video_path, "rb") as f:
@@ -149,9 +147,9 @@ def upload_to_dropbox(
                     dropbox_video_path,
                     mode=dropbox.files.WriteMode("overwrite")
                 )
-            log("✅ Video file uploaded to Dropbox.")
+            log("Video file uploaded to Dropbox.")
 
-            # Post-upload size and hash verification
+
             if hasattr(upload_meta, "size") and isinstance(upload_meta.size, int) and local_size > 0:
                 if upload_meta.size != local_size:
                     raise RuntimeError(f"Uploaded size mismatch: local {local_size} vs remote {upload_meta.size}")
@@ -159,15 +157,15 @@ def upload_to_dropbox(
                 if upload_meta.content_hash != local_content_hash:
                     raise RuntimeError(f"Uploaded content_hash mismatch: local {local_content_hash} vs remote {upload_meta.content_hash}")
 
-            log("📝 Uploading caption file to Dropbox...")
+            log("Uploading caption file to Dropbox...")
             dbx.files_upload(
                 caption.encode("utf-8"),
                 dropbox_caption_path,
                 mode=dropbox.files.WriteMode("overwrite")
             )
-            log("✅ Caption file uploaded to Dropbox.")
+            log("Caption file uploaded to Dropbox.")
 
-            # Retrieve or generate shared link (direct video download URL for Make.com / Instagram)
+
             shared_url = dropbox_video_path
             try:
                 link = dbx.sharing_create_shared_link_with_settings(dropbox_video_path)
@@ -181,9 +179,9 @@ def upload_to_dropbox(
                     pass
 
             shared_url = _to_direct_dropbox_url(shared_url)
-            log(f"🔗 Dropbox link generated: {shared_url}")
+            log(f"Dropbox link generated: {shared_url}")
 
-            # Manifest marker (<hash>.ready.json written to /NoorPost_Outbox LAST with mode='add')
+
             outbox_folder = "/NoorPost_Outbox"
             ready_marker_name = f"{local_content_hash or Path(video_path).stem}.ready.json"
             dropbox_ready_path = f"{outbox_folder}/{ready_marker_name}"
@@ -207,19 +205,19 @@ def upload_to_dropbox(
                 "status": "READY_FOR_MAKE",
             }
 
-            log(f"📋 Uploading publication ready marker ({ready_marker_name}) to {outbox_folder} (LAST, no overwrite)...")
+            log(f"Uploading publication ready marker ({ready_marker_name}) to {outbox_folder} (LAST, no overwrite)...")
             try:
                 dbx.files_upload(
                     json.dumps(manifest_data, indent=2, ensure_ascii=False).encode("utf-8"),
                     dropbox_ready_path,
                     mode=dropbox.files.WriteMode("add")
                 )
-                log(f"✅ Ready marker uploaded to Outbox: {dropbox_ready_path}")
+                log(f"Ready marker uploaded to Outbox: {dropbox_ready_path}")
             except Exception as e:
-                # If marker already exists, do not overwrite it
+
                 err_str = str(e).lower()
                 if "conflict" in err_str:
-                    log(f"ℹ️ Ready marker {dropbox_ready_path} already exists in Outbox. Never overwritten.", level="INFO")
+                    log(f"ℹ Ready marker {dropbox_ready_path} already exists in Outbox. Never overwritten.", level="INFO")
                 else:
                     raise
 
@@ -237,7 +235,7 @@ def upload_to_dropbox(
 
         except Exception as e:
             last_error = str(e)
-            log(f"⚠️  Dropbox upload attempt {attempt} failed: {e}", level="WARNING")
+            log(f"Dropbox upload attempt {attempt} failed: {e}", level="WARNING")
             if attempt < max_retries:
                 time.sleep(2 * attempt)
 
@@ -261,7 +259,7 @@ def post_reel(video_path: str, caption: str) -> Dict[str, Any]:
 
     if not config.is_dropbox_configured():
         msg = "Dropbox credentials not configured. Video saved locally in output_videos/."
-        log(f"ℹ️  {msg}", level="INFO")
+        log(f"ℹ  {msg}", level="INFO")
         return {
             "success": False,
             "platform": "dropbox_storage",
@@ -270,7 +268,7 @@ def post_reel(video_path: str, caption: str) -> Dict[str, Any]:
             "error": "NOT_CONFIGURED"
         }
 
-    # Calculate SHA-256 for deduplication
+
     video_sha256 = ""
     try:
         if Path(video_path).exists():
@@ -278,14 +276,14 @@ def post_reel(video_path: str, caption: str) -> Dict[str, Any]:
     except Exception:
         pass
 
-    # Initialize / load ledger
+
     ledger = PublicationLedger()
     ledger.load_from_file()
 
-    # Deduplication check: abort if already published
+
     if video_sha256 and video_sha256 in ledger.get_published_sha256_set():
         msg = f"Video binary ({video_sha256[:12]}...) is already recorded as published. Blocking duplicate publish."
-        log(f"⛔ {msg}", level="WARNING")
+        log(f"{msg}", level="WARNING")
         return {
             "success": False,
             "platform": "dropbox_storage",
@@ -294,13 +292,13 @@ def post_reel(video_path: str, caption: str) -> Dict[str, Any]:
             "error": "DUPLICATE_SOURCE_ALREADY_PUBLISHED"
         }
 
-    # Upload to Dropbox content storage layer
+
     result = upload_to_dropbox(video_path, caption)
     if not result.get("success"):
-        log(f"❌ Dropbox upload failed: {result.get('error')}", level="ERROR")
+        log(f"Dropbox upload failed: {result.get('error')}", level="ERROR")
         return result
 
-    # Register in publication ledger as READY
+
     file_name = Path(video_path).name
     dropbox_path = result.get("remote_id") or f"{config.DROPBOX_FOLDER}/{file_name}"
     shared_url = result.get("url")
@@ -321,11 +319,11 @@ def post_reel(video_path: str, caption: str) -> Dict[str, Any]:
             entry.transition_to(LedgerStatus.READY, reason="Source uploaded to Dropbox and ready")
 
     ledger.save_to_file()
-    log(f"📋 Publication ledger updated: {file_name} -> {entry.status}")
+    log(f"Publication ledger updated: {file_name} -> {entry.status}")
 
-    # Direct Instagram Publishing (if enabled)
+
     if getattr(config, "ENABLE_INSTAGRAM_PUBLISH", False):
-        log("🚀 Executing verified direct Meta Graph API Instagram publication...")
+        log("Executing verified direct Meta Graph API Instagram publication...")
         publisher = InstagramPublisher(ledger=ledger, dry_run=config.DRY_RUN)
         pub_result = publisher.execute_publish_pipeline(
             entry=entry,
@@ -341,5 +339,5 @@ def post_reel(video_path: str, caption: str) -> Dict[str, Any]:
             "ledger_status": entry.status
         }
 
-    log("✅ Video ready in Dropbox — Make.com scenario 4329862 will publish to Instagram!")
+    log("Video ready in Dropbox — Make.com scenario 4329862 will publish to Instagram!")
     return result

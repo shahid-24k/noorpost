@@ -45,7 +45,7 @@ import sys
 import argparse
 from pathlib import Path
 
-# Ensure UTF-8 output encoding on Windows terminals to prevent charmap crashes
+
 if hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -101,16 +101,16 @@ def print_stats():
         pub_rows = cursor.fetchall()
 
     print("\n[NoorPost] Database Statistics:")
-    print(f"   * Total Authentic Content Items: {total_items}")
-    print(f"   * Total Content Usages: {total_uses or 0}")
-    print(f"   * Total Generated Short Videos: {total_videos}")
-    print(f"   * Total Repurposed Reel Clips: {total_repurposed}")
+    print(f"* Total Authentic Content Items: {total_items}")
+    print(f"* Total Content Usages: {total_uses or 0}")
+    print(f"* Total Generated Short Videos: {total_videos}")
+    print(f"* Total Repurposed Reel Clips: {total_repurposed}")
     print("\n[NoorPost] Publication History:")
     if pub_rows:
         for r in pub_rows:
-            print(f"   * {r[0]} ({r[1]}): {r[2]}")
+            print(f"* {r[0]} ({r[1]}): {r[2]}")
     else:
-        print("   * No publication attempts recorded yet.")
+        print("* No publication attempts recorded yet.")
     print("")
 
 def list_categories_summary():
@@ -121,7 +121,7 @@ def list_categories_summary():
         cursor.execute("SELECT category, COUNT(*) FROM duas_meta GROUP BY category")
         counts = dict(cursor.fetchall())
 
-    print("\n📚 13 Canonical Content Categories:")
+    print("\n 13 Canonical Content Categories:")
     print("-------------------------------------------------------------------------------------")
     print(f"{'Category ID':<24} | {'Name':<28} | {'Badge':<20} | {'Items'}")
     print("-------------------------------------------------------------------------------------")
@@ -131,9 +131,9 @@ def list_categories_summary():
     print("-------------------------------------------------------------------------------------\n")
 
 def list_themes():
-    print("\n🎨 Curated Islamic Visual Themes:")
+    print("\n Curated Islamic Visual Themes:")
     for key, th in THEMES.items():
-        print(f"   • {key:<18} : {th['name']} — {th['description']}")
+        print(f"• {key:<18} : {th['name']} — {th['description']}")
     print("")
 
 def show_review_status():
@@ -144,20 +144,20 @@ def show_review_status():
         cursor.execute("SELECT review_status, COUNT(*) FROM duas_meta GROUP BY review_status")
         rows = cursor.fetchall()
 
-    print("\n🔍 Human Review Audit Status:")
+    print("\n Human Review Audit Status:")
     for r in rows:
-        print(f"   * {r[0].upper():<14} : {r[1]} items")
+        print(f"* {r[0].upper():<14} : {r[1]} items")
     print("")
 
 def list_repurpose_jobs_summary():
     init_db()
     jobs = get_repurpose_jobs(limit=25)
-    print("\n🎬 Repurposing Jobs & Dropbox Handoff Audit:")
+    print("\n Repurposing Jobs & Dropbox Handoff Audit:")
     print("-------------------------------------------------------------------------------------")
     print(f"{'Clip ID':<20} | {'Status':<18} | {'Duration':<10} | {'Title'}")
     print("-------------------------------------------------------------------------------------")
     if not jobs:
-        print("   No repurposing jobs recorded yet.")
+        print("No repurposing jobs recorded yet.")
     else:
         for j in jobs:
             print(f"{j['clip_id']:<20} | {j['status']:<18} | {j['duration_sec']:<10.1f} | {j['title'][:32]}")
@@ -174,13 +174,13 @@ def retry_failed_jobs():
     from instagram import upload_to_dropbox
     for j in jobs:
         if j.get("video_path") and Path(j["video_path"]).exists():
-            log(f"🔄 Retrying upload for: {j['clip_id']}")
+            log(f"Retrying upload for: {j['clip_id']}")
             res = upload_to_dropbox(j["video_path"], j.get("caption", ""))
             if res["success"]:
                 update_clip_status(j["clip_id"], "HANDED_OFF_TO_MAKE", dropbox_url=res.get("url"), dropbox_id=res.get("remote_id"))
-                print(f"   * {j['clip_id']} successfully uploaded to Dropbox.")
+                print(f"* {j['clip_id']} successfully uploaded to Dropbox.")
             else:
-                print(f"   * {j['clip_id']} failed again: {res.get('error')}")
+                print(f"* {j['clip_id']} failed again: {res.get('error')}")
 
 def main(argv=None):
     print(BANNER, flush=True)
@@ -188,7 +188,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="NoorPost Ultimate CLI", add_help=False)
     parser.add_argument("-h", "--help", action="store_true", help="Show this help message and exit")
 
-    # Content Engine args
+
     parser.add_argument("--now", action="store_true", help="Run one cycle immediately")
     parser.add_argument("--hadith-sahih", action="store_true", help="Generate verified Sahih Hadith Reel from Sunnah.com")
     parser.add_argument("--no-nasheed", action="store_true", help="Disable background nasheed audio")
@@ -211,7 +211,7 @@ def main(argv=None):
     parser.add_argument("--preset", type=str, default=None, help="Render preset: fast, balanced, high_quality")
     parser.add_argument("--duration", type=int, default=None, help="Video duration in seconds")
 
-    # Repurposing args
+
     parser.add_argument("--repurpose-url", type=str, default=None, help="Authorized YouTube URL to turn into vertical Reels")
     parser.add_argument("--repurpose-file", type=str, default=None, help="Local video file to turn into vertical Reels")
     parser.add_argument("--batch", type=str, default=None, help="Batch file with URLs/paths to process")
@@ -225,7 +225,7 @@ def main(argv=None):
     parser.add_argument("--list-jobs", action="store_true", help="List repurposing queue and Dropbox handoff audit")
     parser.add_argument("--retry-failed", action="store_true", help="Retry failed repurpose jobs")
 
-    # Autopilot args
+
     parser.add_argument("--autopilot-loop", action="store_true", help="Start persistent source-queue worker loop")
     parser.add_argument("--autopilot", action="store_true", help="Alias for --autopilot-loop")
     parser.add_argument("--autopilot-once", action="store_true", help="Process queued sources once and exit")
@@ -234,7 +234,7 @@ def main(argv=None):
     parser.add_argument("--interval", "--autopilot-interval", dest="interval", type=int, default=None, help="Autopilot polling interval in minutes (default: 60)")
     parser.add_argument("--discover-channels", action="store_true", help="Discover authorized videos from approved_channels.txt")
 
-    # Daily Scheduler args
+
     parser.add_argument("--scheduler", "--daily-scheduler", action="store_true", help="Start the daily Islamic content posting scheduler")
 
     args, unknown = parser.parse_known_args(argv)
@@ -244,7 +244,7 @@ def main(argv=None):
         parser.print_help()
         return
 
-    # Check for unrecognized arguments
+
     if unknown:
         print(f"[NoorPost] [ERROR] Unrecognized argument(s): {' '.join(unknown)}")
         print("Run 'python main.py --help' to view all available commands and options.")
@@ -264,7 +264,7 @@ def main(argv=None):
         list_themes()
         return
 
-    # ── Autopilot Handlers ──
+
     if args.discover_channels:
         from channel_discovery import run_channel_discovery
         res = run_channel_discovery()
@@ -283,8 +283,8 @@ def main(argv=None):
 
     if args.autopilot_once:
         print("[NoorPost] [WORKER: AUTOPILOT ONCE (BATCH QUEUE PROCESSOR)]", flush=True)
-        print(f"           Queue file: {getattr(config, 'AUTOPILOT_QUEUE_FILE', 'source_queue.txt')}")
-        print(f"           Rights confirmation: {'ENABLED' if args.confirm_rights else 'DISABLED'}\n")
+        print(f"Queue file: {getattr(config, 'AUTOPILOT_QUEUE_FILE', 'source_queue.txt')}")
+        print(f"Rights confirmation: {'ENABLED' if args.confirm_rights else 'DISABLED'}\n")
         result = run_queue_once(
             confirm_rights=args.confirm_rights,
             num_clips=args.num_clips,
@@ -299,11 +299,11 @@ def main(argv=None):
     if args.autopilot_loop or args.autopilot:
         interval = args.interval or getattr(config, "AUTOPILOT_INTERVAL_MINUTES", 60)
         print("[NoorPost] [WORKER: AUTOPILOT SOURCE-QUEUE WORKER]", flush=True)
-        print(f"           Queue file: {getattr(config, 'AUTOPILOT_QUEUE_FILE', 'source_queue.txt')}")
-        print(f"           Interval: every {interval} minutes")
-        print(f"           Timezone: {config.TIMEZONE}")
-        print(f"           Rights confirmation: {'ENABLED' if args.confirm_rights else 'DISABLED'}")
-        print("           Press Ctrl+C to stop.\n")
+        print(f"Queue file: {getattr(config, 'AUTOPILOT_QUEUE_FILE', 'source_queue.txt')}")
+        print(f"Interval: every {interval} minutes")
+        print(f"Timezone: {config.TIMEZONE}")
+        print(f"Rights confirmation: {'ENABLED' if args.confirm_rights else 'DISABLED'}")
+        print("Press Ctrl+C to stop.\n")
         try:
             start_autopilot_scheduler(
                 interval_minutes=interval,
@@ -357,7 +357,7 @@ def main(argv=None):
         print_stats()
         return
 
-    # Handle Repurposing Execution
+
     repurpose_target = args.repurpose_url or args.repurpose_file
     if repurpose_target or args.batch:
         targets = []
@@ -383,7 +383,7 @@ def main(argv=None):
             )
         return
 
-    # Existing Content Engine Execution
+
     categories_list = None
     if args.categories:
         categories_list = [c.strip() for c in args.categories.split(",") if c.strip()]
@@ -427,7 +427,7 @@ def main(argv=None):
             enable_audio=not args.no_nasheed,
         )
 
-        # Process up to MAX_LECTURE_REELS_PER_RUN eligible lecture reels
+
         max_extra = getattr(config, "MAX_LECTURE_REELS_PER_RUN", 1)
         if max_extra > 0 and not args.preview:
             try:
@@ -437,7 +437,7 @@ def main(argv=None):
                 from autopilot import get_authorized_pending_jobs, process_single_job
                 pending = get_authorized_pending_jobs()
                 if pending:
-                    log(f"🎬 Processing up to {max_extra} extra authorized lecture Reel(s) from queue...")
+                    log(f"Processing up to {max_extra} extra authorized lecture Reel(s) from queue...")
                     for job in pending[:max_extra]:
                         process_single_job(
                             job=job,
@@ -447,17 +447,16 @@ def main(argv=None):
                             num_clips=1
                         )
             except Exception as e:
-                log(f"ℹ️  Extra lecture processing notice: {e}", level="INFO")
+                log(f"ℹ  Extra lecture processing notice: {e}", level="INFO")
 
         return
 
-    # Daily Scheduler
-    # Started either with --scheduler / --daily-scheduler or by default when running main.py without arguments
+
     slots_str = ", ".join(f"{t['hour']:02d}:{t['minute']:02d}" for t in config.POST_TIMES)
     print("[NoorPost] [WORKER: DAILY POSTING SCHEDULER]", flush=True)
-    print(f"           Timezone: {config.TIMEZONE}")
-    print(f"           Configured slots: {slots_str}")
-    print("           Press Ctrl+C to stop.\n")
+    print(f"Timezone: {config.TIMEZONE}")
+    print(f"Configured slots: {slots_str}")
+    print("Press Ctrl+C to stop.\n")
     try:
         start_scheduler()
     except (KeyboardInterrupt, SystemExit):
