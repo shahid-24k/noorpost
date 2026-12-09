@@ -48,8 +48,16 @@ from nasheed_engine import nasheed_engine
 try:
     import arabic_reshaper
     from bidi.algorithm import get_display
+    _ARABIC_RESHAPER = arabic_reshaper.ArabicReshaper(
+        configuration={
+            "delete_harakat": False,
+            "support_ligatures": True,
+            "shift_harakat_position": False,
+        }
+    )
     HAS_ARABIC_SUPPORT = True
 except ImportError:
+    _ARABIC_RESHAPER = None
     HAS_ARABIC_SUPPORT = False
 
 OUTPUT_DIR = config.OUTPUT_DIR
@@ -225,12 +233,12 @@ def _normalize_theme_dict(theme: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def shape_arabic(text: str) -> str:
-    """Shape Arabic ligatures and resolve RTL bidi ordering."""
+    """Shape Arabic ligatures and resolve RTL bidi ordering while preserving harakat."""
     if not text:
         return ""
-    if HAS_ARABIC_SUPPORT:
+    if HAS_ARABIC_SUPPORT and _ARABIC_RESHAPER is not None:
         try:
-            reshaped = arabic_reshaper.reshape(text)
+            reshaped = _ARABIC_RESHAPER.reshape(text)
             return get_display(reshaped)
         except Exception:
             return text
