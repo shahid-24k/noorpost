@@ -290,40 +290,24 @@ class UmmahApiClient:
 
         return None
 
+    CURATED_MEANINGFUL_QURAN_AYAHS = [
+        (1, 1), (2, 152), (2, 153), (2, 186), (2, 201), (2, 255), (2, 286),
+        (3, 8), (3, 139), (3, 173), (3, 185), (3, 193), (13, 28), (14, 7),
+        (14, 40), (14, 41), (16, 97), (17, 80), (20, 114), (21, 87), (23, 118),
+        (28, 24), (29, 69), (39, 53), (40, 60), (55, 60), (65, 3), (94, 5),
+        (94, 6), (112, 1),
+    ]
+
     def get_random_ayah(self) -> Optional[Dict[str, Any]]:
-        """Fetch a random verified Quran verse from UmmahAPI."""
-        data = self._make_request("api/quran/random")
-        if not data or not isinstance(data, dict):
-            return None
-
-        surah_info = data.get("surah", {})
-        verse_info = data.get("verse", {})
-        arabic = verse_info.get("arabic", "").strip()
-        translations = verse_info.get("translations", {})
-        english = (translations.get("sahih_international")
-                   or translations.get("pickthall")
-                   or translations.get("yusuf_ali")
-                   or "").strip()
-
-        s_num = surah_info.get("number")
-        a_num = verse_info.get("ayah")
-
-        if not arabic or not english or not s_num or not a_num:
-            return None
-
-        return {
-            "surah_number": int(s_num),
-            "surah_name_arabic": surah_info.get("name_arabic", ""),
-            "surah_name_english": surah_info.get("name_english", ""),
-            "surah_name_translation": surah_info.get("name_translation", ""),
-            "ayah_number": int(a_num),
-            "verse_key": f"{s_num}:{a_num}",
-            "arabic": arabic,
-            "transliteration": verse_info.get("transliteration", ""),
-            "translation": english,
-            "source": f"Qur'an {s_num}:{a_num}",
-            "source_url": f"https://quran.com/{s_num}/{a_num}",
-        }
+        """Fetch a verified, standalone meaningful Quran verse from UmmahAPI."""
+        import random
+        candidates = list(self.CURATED_MEANINGFUL_QURAN_AYAHS)
+        random.shuffle(candidates)
+        for s_num, a_num in candidates[:5]:
+            ayah = self.get_ayah(s_num, a_num)
+            if ayah and ayah.get("arabic") and ayah.get("translation"):
+                return ayah
+        return None
 
 
     def get_hadith_collections(self) -> Optional[List[Dict[str, Any]]]:
@@ -543,6 +527,14 @@ class UmmahApiClient:
             return False, "Missing Arabic text."
         if _URDU_ONLY_CHARS.search(arabic):
             return False, "Non-Arabic (Urdu) characters detected in Arabic field."
+
+        trans_lower = (item.get("translation") or "").lower()
+        if any(p in trans_lower for p in (
+            "through a different chain of transmitters",
+            "same chain of transmitters",
+            "another chain of transmitters",
+        )):
+            return False, "Isnad-only cross-reference stub without standalone matn."
 
 
         raw_col = str(item.get("hadith_collection") or "").lower().strip()

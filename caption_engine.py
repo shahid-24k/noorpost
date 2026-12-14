@@ -117,81 +117,24 @@ def generate_caption(
 
     tags_block = get_hashtags(category, custom_tags=custom_hashtags) if include_hashtags else ""
 
-    # Build caption by style
-    if style == "short":
+    if style == "quranic_verse" or category == "quranic_verses":
+        surah_ref = content.get("surah_name", "")
+        verse_num = content.get("verse_number", "")
+        if surah_ref and verse_num and source:
+            caption = f"📖 {source} (Surah {surah_ref} [{verse_num}])"
+        else:
+            caption = f"📖 Reference: {source}"
+    elif style == "friday_jumuah":
         caption = (
-            f"✨ {badge}\n\n"
-            f"{arabic}\n\n"
+            f"🕌 JUMU'AH MUBARAK\n\n"
             f'"{translation}"\n\n'
             f"📖 Reference: {source}"
         )
-
-    elif style == "reflective":
+    else:
         caption = (
-            f"🌙 {badge}\n\n"
-            f"{arabic}\n\n"
             f'"{translation}"\n\n'
+            f"📖 Reference: {source}"
         )
-        if commentary:
-            caption += f"💡 Reflection:\n{commentary}\n\n"
-        caption += f"📖 Source: {source}\n\nTake a moment to reflect and save this reminder."
-
-    elif style == "educational":
-        caption = f"📚 {badge}\n\n"
-        if narrator:
-            caption += f"Narrated by {narrator}:\n\n"
-        caption += (
-            f"{arabic}\n\n"
-            f'"{translation}"\n\n'
-        )
-        if commentary:
-            caption += f"🔍 Understanding & Context:\n{commentary}\n\n"
-        caption += f"✅ Source: {source} ({grading})"
-
-    elif style == "daily_dua":
-        caption = (
-            f"🤲 DAILY SUPPLICATION\n\n"
-            f"{arabic}\n\n"
-        )
-        if transliteration:
-            caption += f"🗣️ Transliteration:\n{transliteration}\n\n"
-        caption += (
-            f"Meaning:\n\"{translation}\"\n\n"
-            f"📖 Source: {source}\n\n"
-            f"Save and memorize this beautiful prayer."
-        )
-
-    elif style == "quranic_verse":
-        surah_ref = content.get("surah_name", "")
-        verse_num = content.get("verse_number", "")
-        ref_header = f"Surah {surah_ref} [{verse_num}]" if surah_ref and verse_num else source
-        caption = (
-            f"📖 THE NOBLE QUR'AN — {ref_header}\n\n"
-            f"{arabic}\n\n"
-            f'"{translation}"\n\n'
-        )
-        if commentary:
-            caption += f"🤍 Contemplation:\n{commentary}\n\n"
-        caption += f"Recited from {source}."
-
-    elif style == "friday_jumuah":
-        caption = (
-            f"🕌 JUMU'AH MUBARAK ✨\n\n"
-            f"On this blessed Friday, remember to send abundant Salawat upon the Messenger of Allah ﷺ and recite Surat Al-Kahf.\n\n"
-            f"{arabic}\n\n"
-            f'"{translation}"\n\n'
-            f"📖 Source: {source}"
-        )
-
-    else: # reminder
-        caption = (
-            f"📿 FAITH REMINDER\n\n"
-            f"{arabic}\n\n"
-            f'"{translation}"\n\n'
-        )
-        if commentary:
-            caption += f"🌱 Note: {commentary}\n\n"
-        caption += f"🔖 Reference: {source}"
 
     if tags_block:
         caption += f"\n\n{tags_block}"
