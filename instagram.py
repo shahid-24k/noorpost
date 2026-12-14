@@ -37,6 +37,19 @@ from typing import Dict, Any, Optional
 import config
 from logger import log
 
+def _to_direct_dropbox_url(url: str) -> str:
+    """Convert a Dropbox shared web link (?dl=0) to a direct raw media URL (?raw=1)."""
+    if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+        return url
+    import re
+    if re.search(r"([?&])dl=[01]\b", url):
+        return re.sub(r"([?&])dl=[01]\b", r"\1raw=1", url, count=1)
+    if "raw=1" not in url:
+        sep = "&" if "?" in url else "?"
+        return f"{url}{sep}raw=1"
+    return url
+
+
 def get_dropbox_client():
     """Build authenticated Dropbox client using refresh token."""
     import dropbox
@@ -167,6 +180,7 @@ def upload_to_dropbox(
                 except Exception:
                     pass
 
+            shared_url = _to_direct_dropbox_url(shared_url)
             log(f"🔗 Dropbox link generated: {shared_url}")
 
             # Manifest marker (<hash>.ready.json written to /NoorPost_Outbox LAST with mode='add')
