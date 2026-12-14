@@ -196,4 +196,28 @@ def generate_caption(
     if tags_block:
         caption += f"\n\n{tags_block}"
 
-    return caption
+    return enforce_instagram_caption_limit(caption)
+
+
+MAX_INSTAGRAM_CAPTION_LEN = 2100
+
+
+def enforce_instagram_caption_limit(caption: str, max_len: int = MAX_INSTAGRAM_CAPTION_LEN) -> str:
+    """Ensure Instagram captions never exceed Meta Graph API's 2,200-character limit."""
+    if not caption or len(caption) <= max_len:
+        return caption
+
+    parts = caption.rsplit("\n\n", 1)
+    if len(parts) == 2 and parts[1].strip().startswith("#"):
+        body, tags = parts[0], parts[1].strip()
+        if len(tags) + 5 < max_len:
+            budget = max_len - len(tags) - 5
+            trimmed = body[:budget].rsplit(" ", 1)[0].rstrip()
+            if not trimmed:
+                trimmed = body[:budget].rstrip()
+            return f"{trimmed}...\n\n{tags}"
+
+    trimmed = caption[: max_len - 3].rsplit(" ", 1)[0].rstrip()
+    if not trimmed:
+        trimmed = caption[: max_len - 3].rstrip()
+    return f"{trimmed}..."

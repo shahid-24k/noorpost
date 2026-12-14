@@ -82,6 +82,9 @@ def upload_to_dropbox(
         compute_caption_hash,
     )
 
+    from caption_engine import enforce_instagram_caption_limit
+    caption = enforce_instagram_caption_limit(caption or "")
+
     file_name = Path(video_path).name
     dropbox_folder = config.DROPBOX_FOLDER.rstrip("/")
     dropbox_video_path = f"{dropbox_folder}/{file_name}"
@@ -298,6 +301,9 @@ def post_reel(video_path: str, caption: str) -> Dict[str, Any]:
         log(f"Dropbox upload failed: {result.get('error')}", level="ERROR")
         return result
 
+
+    from caption_engine import enforce_instagram_caption_limit
+    caption = enforce_instagram_caption_limit(caption or "")
 
     file_name = Path(video_path).name
     dropbox_path = result.get("remote_id") or f"{config.DROPBOX_FOLDER}/{file_name}"
