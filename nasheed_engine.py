@@ -19,7 +19,13 @@ from quran_audio import is_quranic_content, prepare_quran_recitation
 
 CATALOG_PATH = config.BASE_DIR / "assets" / "nasheeds" / "catalog.json"
 
-EMOTIONAL_CATEGORIES = frozenset({"forgiveness_repentance", "evening_adhkar"})
+EMOTIONAL_CATEGORIES = frozenset({
+    "forgiveness_repentance",
+    "evening_adhkar",
+    "short_reminders",
+    "gratitude_patience",
+    "remembrance_dhikr",
+})
 SILENT_CATEGORIES = frozenset({"quranic_verses"})
 
 
@@ -52,7 +58,8 @@ class NasheedEngine:
         if not selected.is_absolute():
             selected = config.BASE_DIR / selected
         self.catalog_path = selected.resolve()
-        self.catalog = self._load_catalog()
+        self._loaded_catalog = self._load_catalog()
+        self.catalog = self._loaded_catalog
 
     def _load_catalog(self) -> Dict[str, Any]:
         if not self.catalog_path.is_file():
@@ -67,21 +74,69 @@ class NasheedEngine:
             raise RuntimeError("Personal audio catalog is malformed: expected a tracks array.")
         return catalog
 
+    def _discover_local_audio_tracks(self, known_filenames: set[str]) -> List[Dict[str, Any]]:
+        discovered: List[Dict[str, Any]] = []
+        scan_dirs = [
+            config.BASE_DIR / "assets" / "nasheeds" / "owner",
+            config.BASE_DIR / "assets" / "audio" / "owner",
+        ]
+        for folder in scan_dirs:
+            if not folder.is_dir():
+                continue
+            for file_path in sorted(folder.iterdir()):
+                if not file_path.is_file():
+                    continue
+                if file_path.suffix.lower() not in (".mp3", ".wav", ".m4a"):
+                    continue
+                name_lower = file_path.name.lower()
+                if name_lower in known_filenames or name_lower == "silence.mp3":
+                    continue
+                known_filenames.add(name_lower)
+                is_emotional = any(k in name_lower for k in ("fall", "sad", "emotional", "calm", "reflect"))
+                mood = "emotional" if is_emotional else "happy"
+                duration = 30.0
+                try:
+                    meta = validate_audio_file(file_path, min_bytes=1000, min_mean_volume_db=-45.0)
+                    duration = float(meta.get("duration") or 30.0)
+                except Exception:
+                    continue
+                discovered.append({
+                    "id": f"auto_{file_path.stem}",
+                    "title": file_path.stem,
+                    "creator": "Owner",
+                    "local_path": str(file_path),
+                    "duration": duration,
+                    "mood": mood,
+                    "external_use_permission": "OWNER_APPROVED",
+                    "approval_status": "APPROVED",
+                })
+        return discovered
+
     def get_tracks(self, status: str = "APPROVED") -> List[Dict[str, Any]]:
         expected = str(status).upper()
-        return [
+        tracks = [
             track for track in self.catalog.get("tracks", [])
             if str(track.get("approval_status", "")).upper() == expected
             and str(track.get("creator", "")).strip().lower() == "owner"
             and str(track.get("external_use_permission", "")).upper() == "OWNER_APPROVED"
             and is_permitted_owner_track(track)
         ]
+        if expected == "APPROVED" and self.catalog is self._loaded_catalog:
+            known = {Path(str(t.get("local_path", ""))).name.lower() for t in tracks}
+            tracks.extend(self._discover_local_audio_tracks(known))
+        return tracks
 
     def _determine_mood(self, content_item: Dict[str, Any]) -> str:
         if is_quranic_content(content_item):
             return "quran_recitation"
         category = str(content_item.get("category", "")).lower().strip()
-        return "emotional" if category in EMOTIONAL_CATEGORIES else "happy"
+        if category in EMOTIONAL_CATEGORIES:
+            return "emotional"
+        if category == "prophetic_hadith":
+            raw_num = str(content_item.get("hadith_number", "")).strip()
+            if raw_num.isdigit() and int(raw_num) % 2 == 1:
+                return "emotional"
+        return "happy"
 
     def select_track_for_content(self, content_item: Dict[str, Any], allow_quran: Optional[bool] = None) -> Optional[Dict[str, Any]]:
         if is_quranic_content(content_item) or str(content_item.get("category", "")).lower() in SILENT_CATEGORIES:
