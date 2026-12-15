@@ -128,12 +128,14 @@ def generate_caption(
         caption = (
             f"🕌 JUMU'AH MUBARAK\n\n"
             f'"{translation}"\n\n'
-            f"📖 Reference: {source}"
+            f"📖 Reference: {source}\n\n"
+            f"Save this reminder and share it with someone who needs it today."
         )
     else:
         caption = (
             f'"{translation}"\n\n'
-            f"📖 Reference: {source}"
+            f"📖 Reference: {source}\n\n"
+            f"Save this for a hard day or share with someone who needs a reminder."
         )
 
     if tags_block:

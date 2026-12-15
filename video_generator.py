@@ -500,7 +500,13 @@ def create_frame(
     f_lg = layout["f_lg"]
     f_sm = layout["f_sm"]
 
-    y = t["y0"]
+    safe_top = int(H * 0.14)
+    safe_bottom = int(H * 0.68)
+    block_height = layout["end_y"] - t["y0"]
+    if block_height <= (safe_bottom - safe_top):
+        y = safe_top + ((safe_bottom - safe_top) - block_height) // 2
+    else:
+        y = max(t["y0"], (H - 140 - block_height) // 2)
 
 
     if show_bismillah and layout["bism_shaped"]:
