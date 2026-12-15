@@ -176,14 +176,17 @@ ARABIC_FONTS = {
 
 
 def get_font(path: str, size: int) -> ImageFont.ImageFont:
-    """Load a TrueType font safely with fallback to bundled Amiri/Noto fonts."""
+    """Load a TrueType font safely using BASIC layout so arabic_reshaper + bidi are never double-reversed by libraqm."""
+    kwargs: Dict[str, Any] = {}
+    if hasattr(ImageFont, "Layout") and hasattr(ImageFont.Layout, "BASIC"):
+        kwargs["layout_engine"] = ImageFont.Layout.BASIC
     try:
         p = Path(path)
         if p.exists():
-            return ImageFont.truetype(str(p), size)
+            return ImageFont.truetype(str(p), size, **kwargs)
         for cand in FONTS_DIR.glob("*.ttf"):
             if "amiri" in cand.name.lower() or "noto" in cand.name.lower():
-                return ImageFont.truetype(str(cand), size)
+                return ImageFont.truetype(str(cand), size, **kwargs)
     except Exception:
         pass
     return ImageFont.load_default()
