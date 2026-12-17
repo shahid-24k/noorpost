@@ -110,6 +110,11 @@ class TestVideoGenerator(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             generate_video(DUAS[0], preset="fast", duration=1, enable_audio=False)
 
+    def test_arabic_shaping_preserves_harakat(self):
+        from video_generator import shape_arabic
+        shaped = shape_arabic("بِسْمِ اللَّهِ")
+        self.assertTrue(any(ord(c) in range(0x064B, 0x0653) for c in shaped))
+
     def test_database_metadata_recording(self):
         vid = record_video(
             dua_id=1, video_path="test_video.mp4", preview_path="test_preview.jpg",

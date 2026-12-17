@@ -161,6 +161,27 @@ class TestContentEngine(unittest.TestCase):
         tags = get_hashtags("friday_reminders", custom_tags=["Blessings", "Faith"], max_tags=2)
         self.assertEqual(tags, "#Blessings #Faith")
 
+        # Quran captions: English reference only (no translation or Arabic)
+        from caption_engine import enforce_instagram_caption_limit
+        q_item = {
+            "category": "quranic_verses",
+            "arabic": "بِسْمِ اللَّهِ",
+            "translation": "In the name of Allah",
+            "source": "Qur'an 1:1",
+            "surah_name": "Al-Fatihah",
+            "verse_number": "1",
+        }
+        cap_q = generate_caption(q_item, include_hashtags=False)
+        self.assertIn("Qur'an 1:1", cap_q)
+        self.assertNotIn("In the name of Allah", cap_q)
+        self.assertNotIn("بِسْمِ", cap_q)
+
+        # Instagram 2100-char cap enforcement
+        long_cap = ("word " * 600).strip() + "\n\n#Islam #Quran"
+        trimmed = enforce_instagram_caption_limit(long_cap)
+        self.assertLessEqual(len(trimmed), 2100)
+        self.assertTrue(trimmed.endswith("#Islam #Quran"))
+
     def test_ai_disabled_offline_mode(self):
         """Verify AI adapter operates 100% offline without network calls or API keys."""
         adapter = AIAdapter()
