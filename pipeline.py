@@ -68,9 +68,8 @@ def select_content(
         try:
             ummah_item = None
             if force_sahih_hadith or category == "prophetic_hadith":
-                col = random.choice(["bukhari", "muslim"])
-                log(f"[UmmahAPI] Querying verified Sahih Hadith ({col})...")
-                raw = ummah_api.get_random_hadith(col)
+                log("[UmmahAPI] Querying verified Sahih Hadith (bukhari)...")
+                raw = ummah_api.get_random_hadith("bukhari")
                 if raw:
                     ummah_item = ummah_api.format_hadith_record(raw["collection"], raw["hadith_number"])
             elif category == "quranic_verses":
@@ -79,17 +78,19 @@ def select_content(
                 if raw:
                     ummah_item = ummah_api.format_quran_record(raw["surah_number"], raw["ayah_number"])
             elif category is None:
-                choice = random.choice(["quran", "bukhari", "muslim"])
+                choice = random.choice(["quran", "bukhari", "curated_muslim"])
                 if choice == "quran":
                     log("[UmmahAPI] Rotating: Querying verified Qur'an verse...")
                     raw = ummah_api.get_random_ayah()
                     if raw:
                         ummah_item = ummah_api.format_quran_record(raw["surah_number"], raw["ayah_number"])
-                else:
-                    log(f"[UmmahAPI] Rotating: Querying verified Sahih Hadith ({choice})...")
-                    raw = ummah_api.get_random_hadith(choice)
+                elif choice == "bukhari":
+                    log("[UmmahAPI] Rotating: Querying verified Sahih Hadith (bukhari)...")
+                    raw = ummah_api.get_random_hadith("bukhari")
                     if raw:
                         ummah_item = ummah_api.format_hadith_record(raw["collection"], raw["hadith_number"])
+                else:
+                    log("Rotating to curated Sunnah.com-verified Sahih Muslim & Dua pool.")
 
             if ummah_item:
                 ok, reason = ummah_api.verify_content_item(ummah_item)
