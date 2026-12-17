@@ -134,7 +134,7 @@ jobs:
 
       - name: Execute Content Generation & Publishing
         env:
-          INPUT_CONTENT_TYPE: ${{ github.event.inputs.content_type }}
+          INPUT_CONTENT_TYPE: ${{ github.event.inputs.content_type || (github.event.schedule == '30 2 * * *' && 'daily_duas') || (github.event.schedule == '0 6 * * *' && 'quranic_verses') || (github.event.schedule == '30 9 * * *' && 'hadith_sahih') || 'auto' }}
           INPUT_THEME: ${{ github.event.inputs.theme }}
           INPUT_PRESET: ${{ github.event.inputs.preset }}
           INPUT_DURATION: ${{ github.event.inputs.duration }}
