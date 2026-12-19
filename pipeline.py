@@ -222,6 +222,57 @@ def generate_media(
         audio_info=audio_info,
     )
 
+    from thumbnail_engine import (
+        detect_thumbnail_category,
+        generate_thumbnail,
+        generate_thumbnail_title,
+        validate_thumbnail,
+    )
+    from video_generator import validate_video_file
+    from audio_manager import validate_mp4_audio
+
+    thumb_category = detect_thumbnail_category(dua)
+    thumb_title = generate_thumbnail_title(dua, thumb_category)
+    vp = Path(video_path)
+    cover_path = str(vp.with_name(f"{vp.stem}_cover.jpg"))
+    generate_thumbnail(dua, output_path=cover_path, category_override=thumb_category, title_override=thumb_title)
+    t_ok, t_err, t_meta = validate_thumbnail(cover_path)
+    if not t_ok:
+        raise RuntimeError(f"Thumbnail quality validation failed: {t_err}")
+
+    v_ok, v_err, v_meta = validate_video_file(video_path)
+    a_ok, a_err, a_meta = validate_mp4_audio(video_path)
+    if not v_ok or not a_ok:
+        raise RuntimeError(f"Media validation failed: video={v_err}, audio={a_err}")
+
+    src_text = str(dua.get("source", "")).strip()
+    if not src_text or not str(dua.get("arabic", "")).strip() or not caption.strip():
+        raise RuntimeError("Quality gate failed: missing source, Arabic text, or caption.")
+
+    metadata_path = str(vp.with_name(f"{vp.stem}_metadata.json"))
+    metadata_payload = {
+        "category": thumb_category,
+        "pipeline_category": cat_key,
+        "title": thumb_title,
+        "arabic": dua.get("arabic", ""),
+        "transliteration": dua.get("transliteration", ""),
+        "translation": dua.get("translation", ""),
+        "explanation": dua.get("commentary", ""),
+        "source": src_text,
+        "reference_number": dua.get("hadith_number") or dua.get("verse_number") or src_text,
+        "authenticity_grading": dua.get("grading", ""),
+        "suggested_thumbnail_title": thumb_title,
+        "caption_hook": caption.splitlines()[0] if caption else "",
+        "hashtags": [w for w in caption.split() if w.startswith("#")],
+        "video_path": video_path,
+        "cover_path": cover_path,
+        "preview_path": preview_path,
+        "audio_validation": a_meta,
+        "video_validation": v_meta,
+        "thumbnail_validation": t_meta,
+    }
+    Path(metadata_path).write_text(json.dumps(metadata_payload, indent=2, ensure_ascii=False), encoding="utf-8")
+
     video_id = record_video(
         dua_id=dua.get("id") or 1,
         video_path=video_path,
@@ -238,10 +289,14 @@ def generate_media(
     return {
         "video_id": video_id,
         "video_path": video_path,
+        "cover_path": cover_path,
+        "metadata_path": metadata_path,
         "preview_path": preview_path,
         "theme": theme_name,
         "preset": preset_name,
         "category": cat_key,
+        "thumbnail_category": thumb_category,
+        "thumbnail_title": thumb_title,
         "audio_info": audio_info,
     }
 
@@ -365,10 +420,14 @@ def run_pipeline(
                 "dry_run": True,
                 "video_id": video_id,
                 "video_path": video_path,
+                "cover_path": media.get("cover_path"),
+                "metadata_path": media.get("metadata_path"),
                 "preview_path": preview_path,
                 "content_hash": content_hash,
                 "caption": caption,
                 "content": dua,
+                "thumbnail_category": media.get("thumbnail_category"),
+                "thumbnail_title": media.get("thumbnail_title"),
                 "audio_info": media.get("audio_info"),
             }
 

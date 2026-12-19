@@ -1,0 +1,544 @@
+"""
+cinematic_renderer.py — Studio-grade 1080x1920 Cinematic Islamic Reel Engine
+Renders smooth 24/30fps motion graphics directly to FFmpeg without MoviePy stride artifacts:
+- Category-graded atmospheric backgrounds with subtle Islamic geometric motifs
+- Smooth Ken Burns / parallax drift on background layers
+- Drifting warm-gold bokeh light particles
+- Choreographed eased reveals for Bismillah, badge, Uthmani Arabic, animated divider,
+  transliteration, staggered translation lines, source, and audio-synced progress bar
+"""
+from __future__ import annotations
+
+import math
+import subprocess
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+import config
+from logger import log
+
+CATEGORY_PALETTES: Dict[str, Dict[str, Any]] = {
+    "DU'A": {
+        "bg_top": (8, 28, 24),
+        "bg_bottom": (6, 10, 14),
+        "glow": (196, 160, 74),
+        "gold": (214, 178, 86),
+        "gold_dim": (122, 98, 44),
+        "white": (244, 239, 226),
+        "dim": (166, 182, 176),
+        "motif": "arch",
+    },
+    "QUR'AN": {
+        "bg_top": (12, 15, 22),
+        "bg_bottom": (6, 8, 12),
+        "glow": (210, 172, 76),
+        "gold": (220, 184, 88),
+        "gold_dim": (130, 104, 44),
+        "white": (246, 240, 224),
+        "dim": (176, 168, 148),
+        "motif": "rosette",
+    },
+    "HADITH": {
+        "bg_top": (8, 30, 22),
+        "bg_bottom": (8, 12, 12),
+        "glow": (194, 162, 78),
+        "gold": (210, 174, 84),
+        "gold_dim": (118, 96, 44),
+        "white": (242, 238, 226),
+        "dim": (160, 178, 168),
+        "motif": "double_frame",
+    },
+    "SUNNAH": {
+        "bg_top": (14, 24, 22),
+        "bg_bottom": (8, 12, 14),
+        "glow": (188, 160, 86),
+        "gold": (204, 174, 94),
+        "gold_dim": (114, 96, 52),
+        "white": (242, 238, 228),
+        "dim": (164, 174, 170),
+        "motif": "arch",
+    },
+    "DHIKR": {
+        "bg_top": (10, 18, 24),
+        "bg_bottom": (6, 9, 13),
+        "glow": (186, 164, 94),
+        "gold": (204, 178, 102),
+        "gold_dim": (108, 94, 54),
+        "white": (240, 238, 230),
+        "dim": (154, 168, 176),
+        "motif": "halo",
+    },
+    "NASHEED": {
+        "bg_top": (12, 22, 32),
+        "bg_bottom": (7, 10, 16),
+        "glow": (202, 170, 88),
+        "gold": (214, 180, 96),
+        "gold_dim": (116, 98, 52),
+        "white": (244, 240, 230),
+        "dim": (164, 176, 190),
+        "motif": "horizon",
+    },
+    "ASMA-UL-HUSNA": {
+        "bg_top": (16, 14, 22),
+        "bg_bottom": (7, 8, 12),
+        "glow": (214, 178, 84),
+        "gold": (222, 186, 90),
+        "gold_dim": (134, 106, 46),
+        "white": (248, 242, 228),
+        "dim": (182, 170, 148),
+        "motif": "rosette",
+    },
+    "SEERAH": {
+        "bg_top": (20, 18, 16),
+        "bg_bottom": (8, 9, 11),
+        "glow": (200, 164, 82),
+        "gold": (212, 174, 88),
+        "gold_dim": (120, 98, 48),
+        "white": (244, 238, 224),
+        "dim": (176, 166, 150),
+        "motif": "arch",
+    },
+    "ISLAMIC REMINDER": {
+        "bg_top": (12, 16, 22),
+        "bg_bottom": (6, 8, 12),
+        "glow": (202, 168, 80),
+        "gold": (214, 178, 86),
+        "gold_dim": (120, 96, 44),
+        "white": (244, 240, 230),
+        "dim": (164, 172, 180),
+        "motif": "double_frame",
+    },
+    "QURAN RECITATION": {
+        "bg_top": (8, 24, 22),
+        "bg_bottom": (5, 9, 13),
+        "glow": (206, 174, 84),
+        "gold": (218, 182, 90),
+        "gold_dim": (124, 100, 46),
+        "white": (244, 240, 228),
+        "dim": (162, 180, 174),
+        "motif": "rosette",
+    },
+}
+
+
+def _ease_out_cubic(x: float) -> float:
+    x = max(0.0, min(1.0, x))
+    return 1.0 - (1.0 - x) ** 3
+
+
+def _alpha_window(t: float, start: float, fade_in: float, duration: float, fade_out: float = 0.7) -> float:
+    if t < start:
+        return 0.0
+    if t < start + fade_in:
+        return _ease_out_cubic((t - start) / max(0.05, fade_in))
+    if t > duration - fade_out:
+        return max(0.0, (duration - t) / max(0.05, fade_out))
+    return 1.0
+
+
+def _build_parallax_background(W: int, H: int, palette: Dict[str, Any]) -> np.ndarray:
+    """Create an oversized (1.08x) atmospheric background with radial light and Islamic geometry."""
+    BW, BH = int(W * 1.08), int(H * 1.08)
+    top = np.array(palette["bg_top"], dtype=np.float32)
+    bot = np.array(palette["bg_bottom"], dtype=np.float32)
+    glow = np.array(palette["glow"], dtype=np.float32)
+
+    y_norm = np.linspace(0.0, 1.0, BH, dtype=np.float32)[:, None, None]
+    base = top[None, None, :] * (1.0 - y_norm) + bot[None, None, :] * y_norm
+
+    yy, xx = np.mgrid[0:BH, 0:BW].astype(np.float32)
+    cx, cy = BW * 0.5, BH * 0.36
+    dist = np.sqrt(((xx - cx) / (BW * 0.52)) ** 2 + ((yy - cy) / (BH * 0.34)) ** 2)
+    radial = np.clip(1.0 - dist, 0.0, 1.0) ** 2.2
+    base = base + (glow[None, None, :] - base) * (radial[:, :, None] * 0.16)
+
+    # Subtle edge vignette for depth
+    v_dist = np.sqrt(((xx - BW * 0.5) / (BW * 0.65)) ** 2 + ((yy - BH * 0.5) / (BH * 0.65)) ** 2)
+    vignette = np.clip(1.0 - (v_dist ** 2.4) * 0.35, 0.55, 1.0)
+    base = np.clip(base * vignette[:, :, None], 0, 255).astype(np.uint8)
+
+    img = Image.fromarray(base, mode="RGB").convert("RGBA")
+    overlay = Image.new("RGBA", (BW, BH), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+    g_rgba = (*palette["gold"], 18)
+    g_soft = (*palette["gold"], 11)
+    ocx, ocy = BW // 2, int(BH * 0.44)
+
+    motif = palette.get("motif", "rosette")
+    if motif == "rosette":
+        for rad in (340, 460):
+            pts = []
+            for k in range(16):
+                ang = k * math.pi / 8
+                r = rad if k % 2 == 0 else rad * 0.78
+                pts.append((ocx + r * math.cos(ang), ocy + r * math.sin(ang)))
+            odraw.polygon(pts, outline=g_rgba)
+        odraw.ellipse([ocx - 240, ocy - 240, ocx + 240, ocy + 240], outline=g_soft, width=2)
+    elif motif == "arch":
+        odraw.arc([160, 280, BW - 160, 920], start=180, end=360, fill=g_rgba, width=2)
+        odraw.line([(160, 600), (160, BH - 260)], fill=g_soft, width=2)
+        odraw.line([(BW - 160, 600), (BW - 160, BH - 260)], fill=g_soft, width=2)
+    elif motif == "halo":
+        for rad in (280, 380, 480):
+            odraw.ellipse([ocx - rad, ocy - rad, ocx + rad, ocy + rad], outline=g_soft, width=2)
+    else:
+        for rad in (360, 440):
+            odraw.ellipse([ocx - rad, ocy - rad, ocx + rad, ocy + rad], outline=g_soft, width=2)
+
+    img = Image.alpha_composite(img, overlay).convert("RGB")
+    return np.array(img, dtype=np.uint8)
+
+
+def _render_text_layer(
+    W: int,
+    H: int,
+    lines: List[str],
+    font: ImageFont.ImageFont,
+    y_start: int,
+    gap: int,
+    color: Tuple[int, int, int],
+) -> Image.Image:
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    cx = W // 2
+    y = y_start
+    for line in lines:
+        bbox = draw.textbbox((0, 0), line, font=font)
+        lw, lh = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        # Subtle dark drop shadow for crisp mobile readability
+        draw.text((cx - lw // 2 + 2, y + 2), line, font=font, fill=(0, 0, 0, 140))
+        draw.text((cx - lw // 2, y), line, font=font, fill=(*color, 255))
+        y += lh + gap
+    return layer
+
+
+def _pack_layer(img: Image.Image) -> Tuple[Tuple[int, int, int, int], np.ndarray]:
+    """Extract tight non-zero alpha bounding box and RGBA array for fast per-frame compositing."""
+    arr = np.array(img, dtype=np.uint8)
+    ys, xs = np.nonzero(arr[:, :, 3] > 2)
+    if len(ys) == 0:
+        return (0, 0, 0, 0), np.zeros((0, 0, 4), dtype=np.uint8)
+    y0, y1 = int(ys.min()), int(ys.max()) + 1
+    x0, x1 = int(xs.min()), int(xs.max()) + 1
+    return (y0, y1, x0, x1), arr[y0:y1, x0:x1]
+
+
+def _composite_packed(
+    base_arr: np.ndarray,
+    packed: Tuple[Tuple[int, int, int, int], np.ndarray],
+    alpha: float,
+    dy: int = 0,
+) -> None:
+    if alpha <= 0.01:
+        return
+    (y0, y1, x0, x1), patch = packed
+    if y1 <= y0 or x1 <= x0:
+        return
+    H, W = base_arr.shape[:2]
+    ty0 = y0 + dy
+    ty1 = y1 + dy
+    if ty1 <= 0 or ty0 >= H:
+        return
+    sy0 = max(0, -ty0)
+    sy1 = (y1 - y0) - max(0, ty1 - H)
+    dy0 = max(0, ty0)
+    dy1 = min(H, ty1)
+    sub = patch[sy0:sy1]
+    a = (sub[:, :, 3:4].astype(np.float32) / 255.0) * alpha
+    rgb = sub[:, :, :3].astype(np.float32)
+    dst = base_arr[dy0:dy1, x0:x1].astype(np.float32)
+    base_arr[dy0:dy1, x0:x1] = np.clip(dst * (1.0 - a) + rgb * a, 0, 255).astype(np.uint8)
+
+
+def render_cinematic_mp4(
+    dua: Dict[str, Any],
+    category_label: str,
+    audio_path: str,
+    audio_start: float,
+    duration: float,
+    audio_volume: float,
+    is_quran_recitation: bool,
+    output_video_path: Path,
+    preview_path: Path,
+    fps: int = 24,
+    crf: int = 19,
+    ffmpeg_preset: str = "medium",
+    bitrate: str = "5000k",
+) -> None:
+    """Render a full 1080x1920 cinematic MP4 via Pillow/NumPy layers + FFmpeg rawvideo pipe."""
+    from video_generator import (
+        _compute_may_layout,
+        get_font,
+        measure,
+        ornament,
+        resolve_font_path,
+        shape_arabic,
+    )
+
+    W = getattr(config, "VIDEO_WIDTH", 1080)
+    H = getattr(config, "VIDEO_HEIGHT", 1920)
+    cx = W // 2
+    palette = CATEGORY_PALETTES.get(category_label.upper(), CATEGORY_PALETTES["ISLAMIC REMINDER"])
+
+    font_ar_path = resolve_font_path()
+    font_lat_path = getattr(config, "FONT_LATIN", str(config.FONTS_DIR / "NotoSans-VariableFont_wdth,wght.ttf"))
+    if not Path(font_lat_path).exists():
+        font_lat_path = font_ar_path
+
+    temp_img = Image.new("RGB", (W, H), palette["bg_bottom"])
+    temp_draw = ImageDraw.Draw(temp_img)
+    layout = _compute_may_layout(
+        dua=dua,
+        font_arabic_path=font_ar_path,
+        font_latin_path=font_lat_path,
+        draw=temp_draw,
+        W=W,
+        H=H,
+        scene_mode="full",
+        show_transliteration=getattr(config, "SHOW_TRANSLITERATION", True),
+        show_bismillah=getattr(config, "SHOW_BISMILLAH", True),
+        show_source=True,
+    )
+
+    t = layout["tier"]
+    pad = t["pad"]
+    f_bism = layout["f_bism"]
+    f_ar = layout["f_ar"]
+    f_lg = layout["f_lg"]
+    f_sm = layout["f_sm"]
+
+    safe_top = int(H * 0.14)
+    safe_bottom = int(H * 0.68)
+    block_height = layout["end_y"] - t["y0"]
+    if block_height <= (safe_bottom - safe_top):
+        y = safe_top + ((safe_bottom - safe_top) - block_height) // 2
+    else:
+        y = max(t["y0"], (H - 140 - block_height) // 2)
+
+    # Pre-render static frame chrome (double border + watermark)
+    chrome_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    cdraw = ImageDraw.Draw(chrome_layer)
+    p = 40
+    cdraw.rectangle([p, p, W - p, H - p], outline=(*palette["gold_dim"], 190), width=2)
+    cdraw.rectangle([p + 14, p + 14, W - p - 14, H - p - 14], outline=(*palette["gold_dim"], 120), width=1)
+    if getattr(config, "SHOW_WATERMARK", True):
+        wm = "NoorPost · @strive_for_jannah7"
+        wwm, _ = measure(cdraw, wm, f_sm)
+        cdraw.text((cx - wwm // 2, H - 92), wm, font=f_sm, fill=(*palette["gold_dim"], 220))
+    chrome_packed = _pack_layer(chrome_layer)
+
+    # Layer 1: Bismillah + Category Badge
+    intro_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    idraw = ImageDraw.Draw(intro_layer)
+    if getattr(config, "SHOW_BISMILLAH", True) and layout["bism_shaped"]:
+        wb, hb = measure(idraw, layout["bism_shaped"], f_bism)
+        idraw.text((cx - wb // 2, y), layout["bism_shaped"], font=f_bism, fill=(*palette["gold"], 255))
+        y += hb + int(20 * pad)
+        ornament(idraw, cx, y, (*palette["gold_dim"], 220), 300)
+        y += int(28 * pad)
+
+    wb2, hb2 = measure(idraw, layout["badge"], f_sm)
+    idraw.text((cx - wb2 // 2, y), layout["badge"], font=f_sm, fill=(*palette["gold_dim"], 255))
+    y += hb2 + int(22 * pad)
+    ornament(idraw, cx, y, (*palette["gold_dim"], 220), 200)
+    y += int(42 * pad)
+    intro_packed = _pack_layer(intro_layer)
+
+    # Layer 2: Arabic Text
+    ar_y = y
+    ar_packed = _pack_layer(_render_text_layer(W, H, layout["ar_lines"], f_ar, ar_y, t["ar_gap"], palette["gold"]))
+    for l in layout["ar_lines"]:
+        _, lh = measure(temp_draw, l, f_ar)
+        y += lh + t["ar_gap"]
+
+    div_y = y + int(18 * pad)
+    y = div_y + int(24 * pad)
+
+    # Layer 3: Transliteration
+    t_packed = _pack_layer(_render_text_layer(W, H, layout["t_lines"], f_sm, y, t["tr_gap"], palette["dim"]))
+    if layout["t_lines"]:
+        for l in layout["t_lines"]:
+            _, lh = measure(temp_draw, l, f_sm)
+            y += lh + t["tr_gap"]
+        y += int(18 * pad)
+
+    # Layer 4: Staggered Translation Lines
+    tr_line_packed: List[Tuple[Tuple[int, int, int, int], np.ndarray]] = []
+    tr_y = y
+    for line in layout["tr_lines"]:
+        tr_line_packed.append(_pack_layer(_render_text_layer(W, H, [line], f_lg, tr_y, t["lat_gap"], palette["white"])))
+        _, lh = measure(temp_draw, line, f_lg)
+        tr_y += lh + t["lat_gap"]
+    if layout["tr_lines"]:
+        y = tr_y + int(22 * pad)
+
+    # Layer 5: Source Attribution
+    src_y = y + int(20 * pad)
+    src_packed = _pack_layer(_render_text_layer(W, H, layout["src_lines"], f_sm, src_y, t["tr_gap"], palette["gold_dim"]))
+
+    bg_oversized = _build_parallax_background(W, H, palette)
+    BH, BW = bg_oversized.shape[:2]
+    max_dx = BW - W
+    max_dy = BH - H
+
+    # Deterministic floating gold dust motes
+    rng = np.random.default_rng(abs(hash(dua.get("source", "noorpost"))) % (2**31))
+    num_motes = 24
+    mote_x0 = rng.uniform(80, W - 80, size=num_motes)
+    mote_y0 = rng.uniform(120, H - 120, size=num_motes)
+    mote_speed = rng.uniform(18.0, 42.0, size=num_motes)
+    mote_rad = rng.integers(2, 5, size=num_motes)
+    mote_phase = rng.uniform(0, 2 * math.pi, size=num_motes)
+
+    total_frames = max(int(round(duration * fps)), fps)
+
+    # Build FFmpeg command reading rawvideo RGB24 from stdin and audio from file
+    output_video_path.parent.mkdir(parents=True, exist_ok=True)
+    fade_in_a = 0.15 if is_quran_recitation else 0.45
+    fade_out_a = 0.25 if is_quran_recitation else 0.85
+    fade_out_start = max(0.2, duration - fade_out_a)
+
+    audio_filters = [
+        f"volume={audio_volume:.3f}",
+        f"afade=t=in:st=0:d={fade_in_a:.2f}",
+        f"afade=t=out:st={fade_out_start:.2f}:d={fade_out_a:.2f}",
+    ]
+    af_str = ",".join(audio_filters)
+
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-f", "rawvideo",
+        "-vcodec", "rawvideo",
+        "-pix_fmt", "rgb24",
+        "-s", f"{W}x{H}",
+        "-r", str(fps),
+        "-i", "-",
+        *([] if is_quran_recitation else ["-stream_loop", "-1"]),
+        "-ss", f"{max(0.0, audio_start):.3f}",
+        "-t", f"{duration:.3f}",
+        "-i", str(audio_path),
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-af", af_str,
+        "-c:v", "libx264",
+        "-preset", ffmpeg_preset,
+        "-crf", str(crf),
+        "-b:v", bitrate,
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-movflags", "+faststart",
+        "-shortest",
+        str(output_video_path),
+    ]
+
+    log(f"Rendering cinematic {W}x{H} {category_label} Reel ({fps}fps, {duration:.1f}s)...")
+    import tempfile
+    err_log = tempfile.NamedTemporaryFile(delete=False, suffix=".ffmpeg.log")
+    err_log_path = Path(err_log.name)
+    err_log.close()
+    err_handle = open(err_log_path, "wb")
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=err_handle)
+    assert proc.stdin is not None
+
+    mid_frame_idx = min(total_frames - 1, int(min(duration * 0.65, 3.6) * fps))
+    preview_saved = False
+
+    try:
+        gold_arr = np.array(palette["gold"], dtype=np.float32)
+        gold_dim_u8 = np.array(palette["gold_dim"], dtype=np.uint8)
+        gold_u8 = np.array(palette["gold"], dtype=np.uint8)
+
+        for f_idx in range(total_frames):
+            t_sec = f_idx / fps
+            prog = f_idx / max(1, total_frames - 1)
+
+            # Fast zero-copy parallax pan across oversized background
+            ox = int(max_dx * (0.5 + 0.45 * math.sin(prog * math.pi)))
+            oy = int(max_dy * (1.0 - prog))
+            ox = max(0, min(max_dx, ox))
+            oy = max(0, min(max_dy, oy))
+            frame = bg_oversized[oy : oy + H, ox : ox + W].copy()
+
+            # Fast bokeh motes directly in NumPy
+            for m in range(num_motes):
+                mx = int(mote_x0[m] + 18.0 * math.sin(t_sec * 0.8 + mote_phase[m]))
+                my = int((mote_y0[m] - mote_speed[m] * t_sec) % (H - 160) + 80)
+                ma = (38.0 + 26.0 * math.sin(t_sec * 1.4 + mote_phase[m])) / 255.0
+                mr = int(mote_rad[m])
+                y_a, y_b = max(0, my - mr), min(H, my + mr)
+                x_a, x_b = max(0, mx - mr), min(W, mx + mr)
+                patch = frame[y_a:y_b, x_a:x_b].astype(np.float32)
+                frame[y_a:y_b, x_a:x_b] = np.clip(patch * (1.0 - ma) + gold_arr * ma, 0, 255).astype(np.uint8)
+
+            _composite_packed(frame, chrome_packed, _alpha_window(t_sec, 0.0, 0.5, duration))
+
+            # Animated gold progress bar along bottom inner border
+            bar_x0, bar_x1, bar_y = p + 18, W - p - 18, H - p - 18
+            bar_cur = int(bar_x0 + (bar_x1 - bar_x0) * prog)
+            if bar_cur > bar_x0:
+                frame[bar_y : bar_y + 2, bar_x0:bar_cur] = gold_u8
+
+            # Choreographed text reveals
+            a_intro = _alpha_window(t_sec, 0.0, 0.65, duration)
+            _composite_packed(frame, intro_packed, a_intro, dy=int((1.0 - _ease_out_cubic(min(1.0, t_sec / 0.65))) * 10))
+
+            a_ar = _alpha_window(t_sec, 0.35, 0.8, duration)
+            ar_dy = int((1.0 - _ease_out_cubic(max(0.0, min(1.0, (t_sec - 0.35) / 0.8)))) * 14)
+            _composite_packed(frame, ar_packed, a_ar, dy=ar_dy)
+
+            # Animated center-outward divider
+            div_prog = _ease_out_cubic(max(0.0, min(1.0, (t_sec - 0.85) / 0.65)))
+            a_div = _alpha_window(t_sec, 0.85, 0.4, duration)
+            if div_prog > 0.02 and a_div > 0.02:
+                half_w = int(140 * div_prog)
+                frame[div_y : div_y + 2, cx - half_w : cx + half_w] = gold_dim_u8
+                frame[div_y - 3 : div_y + 4, cx - 3 : cx + 4] = gold_u8
+
+            a_tr = _alpha_window(t_sec, 1.0, 0.7, duration)
+            _composite_packed(frame, t_packed, a_tr, dy=int((1.0 - _ease_out_cubic(max(0.0, min(1.0, (t_sec - 1.0) / 0.7)))) * 8))
+
+            for idx_l, tr_pk in enumerate(tr_line_packed):
+                t_start = 1.45 + idx_l * 0.22
+                a_line = _alpha_window(t_sec, t_start, 0.65, duration)
+                l_dy = int((1.0 - _ease_out_cubic(max(0.0, min(1.0, (t_sec - t_start) / 0.65)))) * 10)
+                _composite_packed(frame, tr_pk, a_line, dy=l_dy)
+
+            src_start = 1.7 + len(tr_line_packed) * 0.18
+            _composite_packed(frame, src_packed, _alpha_window(t_sec, src_start, 0.6, duration))
+
+            if f_idx == mid_frame_idx and not preview_saved:
+                preview_path.parent.mkdir(parents=True, exist_ok=True)
+                Image.fromarray(frame, mode="RGB").save(str(preview_path), quality=94)
+                preview_saved = True
+
+            try:
+                proc.stdin.write(frame.tobytes())
+            except (BrokenPipeError, OSError):
+                break
+
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+        ret = proc.wait()
+        err_handle.close()
+        stderr_text = err_log_path.read_text(encoding="utf-8", errors="ignore") if err_log_path.exists() else ""
+        err_log_path.unlink(missing_ok=True)
+        if ret != 0:
+            raise RuntimeError(f"FFmpeg cinematic encoding failed (code {ret}): {stderr_text[-400:]}")
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        try:
+            err_handle.close()
+            err_log_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise

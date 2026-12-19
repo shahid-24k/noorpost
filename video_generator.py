@@ -524,7 +524,7 @@ def create_frame(
     draw.text((cx - w_badge // 2, y), layout["badge"], font=f_sm, fill=GDIM)
     y += h_badge + int(22 * pad)
     ornament(draw, cx, y, GDIM, 200)
-    y += int(32 * pad)
+    y += int(42 * pad)
 
 
     if layout["ar_lines"] and scene_mode in ("full", "scene1_arabic"):
@@ -830,6 +830,35 @@ def generate_video(
 
         fps = int(preset_cfg.get("fps", 24))
         out_path = str(OUTPUT_DIR / f"{base_name}.mp4")
+
+        if preset_name in ("balanced", "high_quality") and not is_extremely_long and target_duration >= 3.0:
+            from cinematic_renderer import render_cinematic_mp4
+            from thumbnail_engine import detect_thumbnail_category
+
+            cat_label = detect_thumbnail_category(content)
+            render_cinematic_mp4(
+                dua=content,
+                category_label=cat_label,
+                audio_path=str(audio_file),
+                audio_start=start_time,
+                duration=target_duration,
+                audio_volume=vol,
+                is_quran_recitation=is_quran,
+                output_video_path=Path(out_path),
+                preview_path=Path(preview_path),
+                fps=fps,
+                crf=int(preset_cfg.get("crf", 19)),
+                ffmpeg_preset=str(preset_cfg.get("ffmpeg_preset", "medium")),
+                bitrate=str(preset_cfg.get("bitrate", "5000k")),
+            )
+            v_ok, v_err, v_meta = validate_video_file(out_path)
+            if not v_ok:
+                raise RuntimeError(f"Generated cinematic video failed validation ({v_err}): {out_path}")
+            a_ok, a_err, a_meta = validate_mp4_audio(out_path)
+            if not a_ok:
+                raise RuntimeError(f"Generated cinematic video failed audio validation ({a_err}): {out_path}")
+            log(f"Cinematic Reel produced and verified: {out_path} ({Path(out_path).stat().st_size // 1024} KB)")
+            return out_path, preview_path
 
         with tempfile.TemporaryDirectory(prefix="noorpost_may_") as tmp_dir:
             tmp_path = Path(tmp_dir)
