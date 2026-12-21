@@ -151,33 +151,17 @@ def select_content(
 
 def build_caption(content: Dict[str, Any], caption_style: Optional[str] = None) -> str:
     """
-    Generate caption preserving the classic May caption templates by default,
-    with duplicate caption rotation.
+    Generate English-only structured captions via caption_engine.generate_caption():
+    - Qur'anic verses: reference only (no Arabic, no translation repetition)
+    - Duas & Hadiths: English translation + reference + Save/Share CTA
     """
-    if caption_style:
-        caption = generate_caption(content, style=caption_style)
-    else:
-        templates = list(CAPTION_TEMPLATES)
-        random.shuffle(templates)
-        template = templates[0]
-        caption = template.format(
-            type=content.get("type", content.get("dua_type", "Authentic Islamic Content")),
-            arabic=content.get("arabic", ""),
-            translation=content.get("translation", ""),
-            source=content.get("source", ""),
-        )
-        if is_duplicate_caption(caption) and len(templates) > 1:
-            log("Similar caption detected recently; rotating May caption template...")
-            for alt in templates[1:]:
-                candidate = alt.format(
-                    type=content.get("type", content.get("dua_type", "Authentic Islamic Content")),
-                    arabic=content.get("arabic", ""),
-                    translation=content.get("translation", ""),
-                    source=content.get("source", ""),
-                )
-                if not is_duplicate_caption(candidate):
-                    caption = candidate
-                    break
+    caption = generate_caption(content, style=caption_style)
+    if is_duplicate_caption(caption) and not caption_style:
+        for alt_style in ("reflective", "educational", "daily_dua", "short"):
+            candidate = generate_caption(content, style=alt_style)
+            if not is_duplicate_caption(candidate):
+                caption = candidate
+                break
 
     log("Caption generated.")
     return caption

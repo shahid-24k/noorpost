@@ -448,6 +448,17 @@ def render_cinematic_mp4(
     mid_frame_idx = min(total_frames - 1, int(min(duration * 0.65, 3.6) * fps))
     preview_saved = False
 
+    cover_path_candidate = output_video_path.with_name(f"{output_video_path.stem}_cover.jpg")
+    cover_arr: Optional[np.ndarray] = None
+    try:
+        from thumbnail_engine import generate_thumbnail
+        if not cover_path_candidate.is_file():
+            generate_thumbnail(dua, output_path=cover_path_candidate, category_override=category_label)
+        with Image.open(cover_path_candidate) as cim:
+            cover_arr = np.array(cim.convert("RGB").resize((W, H), Image.Resampling.BILINEAR), dtype=np.uint8)
+    except Exception:
+        cover_arr = None
+
     try:
         gold_arr = np.array(palette["gold"], dtype=np.float32)
         gold_dim_u8 = np.array(palette["gold_dim"], dtype=np.uint8)
@@ -510,6 +521,18 @@ def render_cinematic_mp4(
 
             src_start = 1.7 + len(tr_line_packed) * 0.18
             _composite_packed(frame, src_packed, _alpha_window(t_sec, src_start, 0.6, duration))
+
+            # Blend category cover onto opening frames (t=0..0.45s) so Instagram's default thumb_offset=0 shows the branded cover
+            if cover_arr is not None and t_sec < 0.45:
+                cov_a = 1.0 if t_sec <= 0.15 else max(0.0, 1.0 - (t_sec - 0.15) / 0.30)
+                if cov_a >= 0.99:
+                    frame = cover_arr.copy()
+                elif cov_a > 0.01:
+                    frame = np.clip(
+                        frame.astype(np.float32) * (1.0 - cov_a) + cover_arr.astype(np.float32) * cov_a,
+                        0,
+                        255,
+                    ).astype(np.uint8)
 
             if f_idx == mid_frame_idx and not preview_saved:
                 preview_path.parent.mkdir(parents=True, exist_ok=True)

@@ -184,6 +184,31 @@ def upload_to_dropbox(
             shared_url = _to_direct_dropbox_url(shared_url)
             log(f"Dropbox link generated: {shared_url}")
 
+            local_cover = Path(video_path).with_name(f"{Path(video_path).stem}_cover.jpg")
+            dropbox_cover_path = f"/NoorPost_Covers/{local_cover.name}"
+            cover_url = None
+            if local_cover.is_file():
+                try:
+                    with open(local_cover, "rb") as cf:
+                        dbx.files_upload(
+                            cf.read(),
+                            dropbox_cover_path,
+                            mode=dropbox.files.WriteMode("overwrite"),
+                        )
+                    try:
+                        clink = dbx.sharing_create_shared_link_with_settings(dropbox_cover_path)
+                        cover_url = _to_direct_dropbox_url(clink.url)
+                    except Exception:
+                        try:
+                            clinks = dbx.sharing_list_shared_links(path=dropbox_cover_path)
+                            if clinks.links:
+                                cover_url = _to_direct_dropbox_url(clinks.links[0].url)
+                        except Exception:
+                            cover_url = dropbox_cover_path
+                    log(f"Cover uploaded to Dropbox: {dropbox_cover_path}")
+                except Exception as ce:
+                    log(f"Warning uploading cover to Dropbox: {ce}", level="WARNING")
+
 
             outbox_folder = "/NoorPost_Outbox"
             ready_marker_name = f"{local_content_hash or Path(video_path).stem}.ready.json"
@@ -202,6 +227,8 @@ def upload_to_dropbox(
                 "caption_text": caption,
                 "caption_hash": compute_caption_hash(caption) if caption else "",
                 "direct_video_url": str(shared_url),
+                "cover_path": dropbox_cover_path if cover_url else None,
+                "cover_url": cover_url,
                 "mode": mode,
                 "batch_id": batch_id,
                 "created_at": datetime.utcnow().isoformat() + "Z",
