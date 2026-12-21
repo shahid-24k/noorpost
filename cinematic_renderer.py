@@ -253,6 +253,187 @@ def _composite_packed(
     base_arr[dy0:dy1, x0:x1] = np.clip(dst * (1.0 - a) + rgb * a, 0, 255).astype(np.uint8)
 
 
+def _split_words_into_n(text: str, n: int) -> List[str]:
+    words = text.strip().split()
+    if n <= 1 or len(words) <= 1:
+        return [text.strip()] if text.strip() else [""]
+    n = min(n, len(words))
+    chunks: List[str] = []
+    total = len(words)
+    for i in range(n):
+        start = round(i * total / n)
+        end = round((i + 1) * total / n)
+        chunks.append(" ".join(words[start:end]))
+    return chunks
+
+
+def _split_clauses_into_n(text: str, n: int) -> List[str]:
+    """Split transliteration/translation into N balanced clauses preferring punctuation boundaries."""
+    import re
+    clean = text.strip()
+    if n <= 1 or not clean:
+        return [clean] if clean else [""]
+    clauses = [c.strip() for c in re.split(r"(?<=[.;?!,])\s+", clean) if c.strip()]
+    if len(clauses) == n:
+        return clauses
+    if len(clauses) > n:
+        # Merge shortest adjacent clauses until len == n
+        while len(clauses) > n:
+            best_i = min(range(len(clauses) - 1), key=lambda i: len(clauses[i]) + len(clauses[i + 1]))
+            clauses[best_i : best_i + 2] = [f"{clauses[best_i]} {clauses[best_i + 1]}"]
+        return clauses
+    return _split_words_into_n(clean, n)
+
+
+def _split_quran_phrases(
+    arabic: str,
+    translit: str,
+    translation: str,
+    duration: float,
+) -> List[Dict[str, Any]]:
+    """
+    Split a Qur'anic verse into synchronized (arabic, transliteration, translation, start, end)
+    phrases paced to the audio recitation duration.
+    """
+    import re
+
+    ar_clean = arabic.strip()
+    waqf_parts = [p.strip() for p in re.split(r"(?<=[ۖۗۚۛۙ])\s+", ar_clean) if p.strip()]
+    ar_chunks: List[str] = []
+    for part in waqf_parts:
+        p_words = part.split()
+        if len(p_words) > 10:
+            sub_n = max(2, (len(p_words) + 7) // 8)
+            ar_chunks.extend(_split_words_into_n(part, sub_n))
+        else:
+            ar_chunks.append(part)
+
+    if len(ar_chunks) <= 1:
+        ar_words = ar_clean.split()
+        if len(ar_words) > 10 and duration >= 8.0:
+            n_chunks = min(6, max(2, round(duration / 4.5)))
+            ar_chunks = _split_words_into_n(ar_clean, n_chunks)
+        else:
+            ar_chunks = [ar_clean]
+
+    n = len(ar_chunks)
+    tr_chunks = _split_clauses_into_n(translit, n) if translit.strip() else [""] * n
+    en_chunks = _split_clauses_into_n(translation, n) if translation.strip() else [""] * n
+
+    # Weight timing by non-diacritic Arabic character length
+    def _weight(s: str) -> int:
+        return max(4, sum(1 for c in s if not (0x064B <= ord(c) <= 0x065F or ord(c) == 0x0670)))
+
+    weights = [_weight(c) for c in ar_chunks]
+    total_w = sum(weights) or 1
+    body_start = 0.45
+    body_end = max(body_start + 1.0, duration - 0.35)
+    span = body_end - body_start
+
+    phrases: List[Dict[str, Any]] = []
+    cur_t = body_start
+    for idx in range(n):
+        seg_dur = span * (weights[idx] / total_w)
+        phrases.append({
+            "arabic": ar_chunks[idx],
+            "transliteration": tr_chunks[idx],
+            "translation": en_chunks[idx],
+            "start": cur_t,
+            "end": cur_t + seg_dur,
+        })
+        cur_t += seg_dur
+    return phrases
+
+
+def _render_quran_phrase_packed(
+    W: int,
+    H: int,
+    phrase: Dict[str, Any],
+    source_text: str,
+    phrase_idx: int,
+    total_phrases: int,
+    palette: Dict[str, Any],
+    font_ar_path: str,
+    font_lat_path: str,
+) -> Tuple[Tuple[int, int, int, int], np.ndarray]:
+    """Pre-render one synchronized Qur'an phrase (Arabic + Transliteration + Translation + Source)."""
+    from video_generator import _wrap_latin_px, get_font, measure, ornament, wrap_and_shape_arabic
+
+    cx = W // 2
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+
+    ar_len = len(phrase["arabic"])
+    en_len = len(phrase["translation"])
+    ar_size = 54 if ar_len < 90 else (46 if ar_len < 160 else 40)
+    lg_size = 32 if en_len < 120 else (28 if en_len < 200 else 24)
+    sm_size = 21
+
+    f_ar = get_font(font_ar_path, ar_size)
+    f_lg = get_font(font_lat_path, lg_size)
+    f_sm = get_font(font_lat_path, sm_size)
+
+    max_ar_w = W - 160
+    max_lat_w = W - 180
+
+    ar_lines = wrap_and_shape_arabic(phrase["arabic"], f_ar, max_ar_w, draw) if phrase["arabic"] else []
+    t_lines = _wrap_latin_px(phrase["transliteration"], f_sm, max_lat_w, draw) if phrase["transliteration"] else []
+    en_text = f'“{phrase["translation"]}”' if phrase["translation"] else ""
+    tr_lines = _wrap_latin_px(en_text, f_lg, max_lat_w, draw) if en_text else []
+
+    # Measure total height to vertically center inside safe zone (y=380..1360)
+    h_total = 0
+    for l in ar_lines:
+        _, lh = measure(draw, l, f_ar)
+        h_total += lh + 16
+    if ar_lines:
+        h_total += 44
+    for l in t_lines:
+        _, lh = measure(draw, l, f_sm)
+        h_total += lh + 8
+    if t_lines:
+        h_total += 22
+    for l in tr_lines:
+        _, lh = measure(draw, l, f_lg)
+        h_total += lh + 14
+    h_total += 52
+
+    y = max(380, 380 + (960 - h_total) // 2)
+
+    for l in ar_lines:
+        wl, hl = measure(draw, l, f_ar)
+        draw.text((cx - wl // 2 + 2, y + 2), l, font=f_ar, fill=(0, 0, 0, 150))
+        draw.text((cx - wl // 2, y), l, font=f_ar, fill=(*palette["gold"], 255))
+        y += hl + 16
+
+    y += 18
+    ornament(draw, cx, y, (*palette["gold_dim"], 210), 180)
+    y += 28
+
+    if t_lines:
+        for l in t_lines:
+            wl, hl = measure(draw, l, f_sm)
+            draw.text((cx - wl // 2 + 1, y + 1), l, font=f_sm, fill=(0, 0, 0, 130))
+            draw.text((cx - wl // 2, y), l, font=f_sm, fill=(*palette["dim"], 255))
+            y += hl + 8
+        y += 20
+
+    if tr_lines:
+        for l in tr_lines:
+            wl, hl = measure(draw, l, f_lg)
+            draw.text((cx - wl // 2 + 2, y + 2), l, font=f_lg, fill=(0, 0, 0, 145))
+            draw.text((cx - wl // 2, y), l, font=f_lg, fill=(*palette["white"], 255))
+            y += hl + 14
+        y += 22
+
+    if source_text:
+        src_label = f"Source: {source_text}" + (f"  •  {phrase_idx + 1}/{total_phrases}" if total_phrases > 1 else "")
+        ws, _ = measure(draw, src_label, f_sm)
+        draw.text((cx - ws // 2, y), src_label, font=f_sm, fill=(*palette["gold_dim"], 240))
+
+    return _pack_layer(layer)
+
+
 def render_cinematic_mp4(
     dua: Dict[str, Any],
     category_label: str,
@@ -281,7 +462,8 @@ def render_cinematic_mp4(
     W = getattr(config, "VIDEO_WIDTH", 1080)
     H = getattr(config, "VIDEO_HEIGHT", 1920)
     cx = W // 2
-    palette = CATEGORY_PALETTES.get(category_label.upper(), CATEGORY_PALETTES["ISLAMIC REMINDER"])
+    effective_cat = "QURAN RECITATION" if is_quran_recitation else category_label.upper()
+    palette = CATEGORY_PALETTES.get(effective_cat, CATEGORY_PALETTES["ISLAMIC REMINDER"])
 
     font_ar_path = resolve_font_path()
     font_lat_path = getattr(config, "FONT_LATIN", str(config.FONTS_DIR / "NotoSans-VariableFont_wdth,wght.ttf"))
@@ -318,6 +500,16 @@ def render_cinematic_mp4(
     else:
         y = max(t["y0"], (H - 140 - block_height) // 2)
 
+    # Pre-render static header (Bismillah + Badge) for Qur'an recitation or full layout for others
+    phrases_synced: List[Dict[str, Any]] = []
+    if is_quran_recitation:
+        phrases_synced = _split_quran_phrases(
+            arabic=str(dua.get("arabic", "")),
+            translit=str(dua.get("transliteration", "")),
+            translation=str(dua.get("translation", "")),
+            duration=duration,
+        )
+
     # Pre-render static frame chrome (double border + watermark)
     chrome_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     cdraw = ImageDraw.Draw(chrome_layer)
@@ -333,51 +525,76 @@ def render_cinematic_mp4(
     # Layer 1: Bismillah + Category Badge
     intro_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     idraw = ImageDraw.Draw(intro_layer)
+    intro_y = 210 if is_quran_recitation else y
     if getattr(config, "SHOW_BISMILLAH", True) and layout["bism_shaped"]:
         wb, hb = measure(idraw, layout["bism_shaped"], f_bism)
-        idraw.text((cx - wb // 2, y), layout["bism_shaped"], font=f_bism, fill=(*palette["gold"], 255))
-        y += hb + int(20 * pad)
-        ornament(idraw, cx, y, (*palette["gold_dim"], 220), 300)
-        y += int(28 * pad)
+        idraw.text((cx - wb // 2, intro_y), layout["bism_shaped"], font=f_bism, fill=(*palette["gold"], 255))
+        intro_y += hb + int(18 * pad)
+        ornament(idraw, cx, intro_y, (*palette["gold_dim"], 220), 280)
+        intro_y += int(24 * pad)
 
-    wb2, hb2 = measure(idraw, layout["badge"], f_sm)
-    idraw.text((cx - wb2 // 2, y), layout["badge"], font=f_sm, fill=(*palette["gold_dim"], 255))
-    y += hb2 + int(22 * pad)
-    ornament(idraw, cx, y, (*palette["gold_dim"], 220), 200)
-    y += int(42 * pad)
+    badge_text = "— QUR'AN RECITATION —" if is_quran_recitation else layout["badge"]
+    wb2, hb2 = measure(idraw, badge_text, f_sm)
+    idraw.text((cx - wb2 // 2, intro_y), badge_text, font=f_sm, fill=(*palette["gold_dim"], 255))
+    intro_y += hb2 + int(20 * pad)
+    ornament(idraw, cx, intro_y, (*palette["gold_dim"], 220), 200)
+    intro_y += int(36 * pad)
     intro_packed = _pack_layer(intro_layer)
 
-    # Layer 2: Arabic Text
-    ar_y = y
-    ar_packed = _pack_layer(_render_text_layer(W, H, layout["ar_lines"], f_ar, ar_y, t["ar_gap"], palette["gold"]))
-    for l in layout["ar_lines"]:
-        _, lh = measure(temp_draw, l, f_ar)
-        y += lh + t["ar_gap"]
+    phrase_packed_list: List[Tuple[Dict[str, Any], Tuple[Tuple[int, int, int, int], np.ndarray]]] = []
+    if is_quran_recitation and phrases_synced:
+        src_str = str(dua.get("source", "")).strip()
+        for idx_p, phr in enumerate(phrases_synced):
+            pk = _render_quran_phrase_packed(
+                W=W,
+                H=H,
+                phrase=phr,
+                source_text=src_str,
+                phrase_idx=idx_p,
+                total_phrases=len(phrases_synced),
+                palette=palette,
+                font_ar_path=font_ar_path,
+                font_lat_path=font_lat_path,
+            )
+            phrase_packed_list.append((phr, pk))
+        ar_packed = ((0, 0, 0, 0), np.zeros((0, 0, 4), dtype=np.uint8))
+        t_packed = ar_packed
+        tr_line_packed = []
+        src_packed = ar_packed
+        div_y = 0
+    else:
+        # Layer 2: Arabic Text
+        ar_y = intro_y
+        ar_packed = _pack_layer(_render_text_layer(W, H, layout["ar_lines"], f_ar, ar_y, t["ar_gap"], palette["gold"]))
+        y_cur = intro_y
+        for l in layout["ar_lines"]:
+            _, lh = measure(temp_draw, l, f_ar)
+            y_cur += lh + t["ar_gap"]
 
-    div_y = y + int(18 * pad)
-    y = div_y + int(24 * pad)
+        div_y = y_cur + int(18 * pad)
+        y_cur = div_y + int(24 * pad)
 
-    # Layer 3: Transliteration
-    t_packed = _pack_layer(_render_text_layer(W, H, layout["t_lines"], f_sm, y, t["tr_gap"], palette["dim"]))
-    if layout["t_lines"]:
-        for l in layout["t_lines"]:
-            _, lh = measure(temp_draw, l, f_sm)
-            y += lh + t["tr_gap"]
-        y += int(18 * pad)
+        # Layer 3: Transliteration
+        t_packed = _pack_layer(_render_text_layer(W, H, layout["t_lines"], f_sm, y_cur, t["tr_gap"], palette["dim"]))
+        if layout["t_lines"]:
+            for l in layout["t_lines"]:
+                _, lh = measure(temp_draw, l, f_sm)
+                y_cur += lh + t["tr_gap"]
+            y_cur += int(18 * pad)
 
-    # Layer 4: Staggered Translation Lines
-    tr_line_packed: List[Tuple[Tuple[int, int, int, int], np.ndarray]] = []
-    tr_y = y
-    for line in layout["tr_lines"]:
-        tr_line_packed.append(_pack_layer(_render_text_layer(W, H, [line], f_lg, tr_y, t["lat_gap"], palette["white"])))
-        _, lh = measure(temp_draw, line, f_lg)
-        tr_y += lh + t["lat_gap"]
-    if layout["tr_lines"]:
-        y = tr_y + int(22 * pad)
+        # Layer 4: Staggered Translation Lines
+        tr_line_packed = []
+        tr_y = y_cur
+        for line in layout["tr_lines"]:
+            tr_line_packed.append(_pack_layer(_render_text_layer(W, H, [line], f_lg, tr_y, t["lat_gap"], palette["white"])))
+            _, lh = measure(temp_draw, line, f_lg)
+            tr_y += lh + t["lat_gap"]
+        if layout["tr_lines"]:
+            y_cur = tr_y + int(22 * pad)
 
-    # Layer 5: Source Attribution
-    src_y = y + int(20 * pad)
-    src_packed = _pack_layer(_render_text_layer(W, H, layout["src_lines"], f_sm, src_y, t["tr_gap"], palette["gold_dim"]))
+        # Layer 5: Source Attribution
+        src_y = y_cur + int(20 * pad)
+        src_packed = _pack_layer(_render_text_layer(W, H, layout["src_lines"], f_sm, src_y, t["tr_gap"], palette["gold_dim"]))
 
     bg_oversized = _build_parallax_background(W, H, palette)
     BH, BW = bg_oversized.shape[:2]
@@ -498,29 +715,50 @@ def render_cinematic_mp4(
             a_intro = _alpha_window(t_sec, 0.0, 0.65, duration)
             _composite_packed(frame, intro_packed, a_intro, dy=int((1.0 - _ease_out_cubic(min(1.0, t_sec / 0.65))) * 10))
 
-            a_ar = _alpha_window(t_sec, 0.35, 0.8, duration)
-            ar_dy = int((1.0 - _ease_out_cubic(max(0.0, min(1.0, (t_sec - 0.35) / 0.8)))) * 14)
-            _composite_packed(frame, ar_packed, a_ar, dy=ar_dy)
+            if phrase_packed_list:
+                # Synchronized phrase-by-phrase Arabic + Transliteration + Translation
+                for phr, pk in phrase_packed_list:
+                    ps, pe = phr["start"], phr["end"]
+                    if ps - 0.15 <= t_sec <= pe + 0.15:
+                        fade_in_p = min(1.0, max(0.0, (t_sec - ps + 0.1) / 0.35))
+                        fade_out_p = min(1.0, max(0.0, (pe + 0.1 - t_sec) / 0.30))
+                        a_phr = min(fade_in_p, fade_out_p)
+                        dy_p = int((1.0 - _ease_out_cubic(fade_in_p)) * 12)
+                        _composite_packed(frame, pk, a_phr, dy=dy_p)
 
-            # Animated center-outward divider
-            div_prog = _ease_out_cubic(max(0.0, min(1.0, (t_sec - 0.85) / 0.65)))
-            a_div = _alpha_window(t_sec, 0.85, 0.4, duration)
-            if div_prog > 0.02 and a_div > 0.02:
-                half_w = int(140 * div_prog)
-                frame[div_y : div_y + 2, cx - half_w : cx + half_w] = gold_dim_u8
-                frame[div_y - 3 : div_y + 4, cx - 3 : cx + 4] = gold_u8
+                # Subtle gold recitation waveform bars above watermark
+                num_bars = 28
+                bar_span = 392
+                bx_start = cx - bar_span // 2
+                wy_base = H - 150
+                for b in range(num_bars):
+                    bh = int(6 + 18 * abs(math.sin(t_sec * 4.2 + b * 0.55) * math.cos(t_sec * 1.9 + b * 0.25)))
+                    bx = bx_start + b * 14
+                    frame[wy_base - bh : wy_base + bh, bx : bx + 6] = gold_u8
+            else:
+                a_ar = _alpha_window(t_sec, 0.35, 0.8, duration)
+                ar_dy = int((1.0 - _ease_out_cubic(max(0.0, min(1.0, (t_sec - 0.35) / 0.8)))) * 14)
+                _composite_packed(frame, ar_packed, a_ar, dy=ar_dy)
 
-            a_tr = _alpha_window(t_sec, 1.0, 0.7, duration)
-            _composite_packed(frame, t_packed, a_tr, dy=int((1.0 - _ease_out_cubic(max(0.0, min(1.0, (t_sec - 1.0) / 0.7)))) * 8))
+                # Animated center-outward divider
+                div_prog = _ease_out_cubic(max(0.0, min(1.0, (t_sec - 0.85) / 0.65)))
+                a_div = _alpha_window(t_sec, 0.85, 0.4, duration)
+                if div_prog > 0.02 and a_div > 0.02 and div_y > 0:
+                    half_w = int(140 * div_prog)
+                    frame[div_y : div_y + 2, cx - half_w : cx + half_w] = gold_dim_u8
+                    frame[div_y - 3 : div_y + 4, cx - 3 : cx + 4] = gold_u8
 
-            for idx_l, tr_pk in enumerate(tr_line_packed):
-                t_start = 1.45 + idx_l * 0.22
-                a_line = _alpha_window(t_sec, t_start, 0.65, duration)
-                l_dy = int((1.0 - _ease_out_cubic(max(0.0, min(1.0, (t_sec - t_start) / 0.65)))) * 10)
-                _composite_packed(frame, tr_pk, a_line, dy=l_dy)
+                a_tr = _alpha_window(t_sec, 1.0, 0.7, duration)
+                _composite_packed(frame, t_packed, a_tr, dy=int((1.0 - _ease_out_cubic(max(0.0, min(1.0, (t_sec - 1.0) / 0.7)))) * 8))
 
-            src_start = 1.7 + len(tr_line_packed) * 0.18
-            _composite_packed(frame, src_packed, _alpha_window(t_sec, src_start, 0.6, duration))
+                for idx_l, tr_pk in enumerate(tr_line_packed):
+                    t_start = 1.45 + idx_l * 0.22
+                    a_line = _alpha_window(t_sec, t_start, 0.65, duration)
+                    l_dy = int((1.0 - _ease_out_cubic(max(0.0, min(1.0, (t_sec - t_start) / 0.65)))) * 10)
+                    _composite_packed(frame, tr_pk, a_line, dy=l_dy)
+
+                src_start = 1.7 + len(tr_line_packed) * 0.18
+                _composite_packed(frame, src_packed, _alpha_window(t_sec, src_start, 0.6, duration))
 
             # Blend category cover onto opening frames (t=0..0.45s) so Instagram's default thumb_offset=0 shows the branded cover
             if cover_arr is not None and t_sec < 0.45:

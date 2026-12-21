@@ -178,6 +178,26 @@ def generate_thumbnail_title(content: Dict[str, Any], category_label: Optional[s
     src = str(content.get("source", "")).strip()
     cat = category_label or detect_thumbnail_category(content)
 
+    quran_ref_titles = [
+        ("2:255", "Ayat al-Kursi"),
+        ("1:1", "Surah Al-Fatihah"),
+        ("2:286", "No Burden Beyond Capacity"),
+        ("2:186", "Allah Is Near"),
+        ("2:152", "Remember Allah Always"),
+        ("2:153", "Seek Help in Patience"),
+        ("13:28", "Hearts Find Peace"),
+        ("39:53", "Never Despair of Mercy"),
+        ("94:5", "With Hardship Comes Ease"),
+        ("94:6", "With Hardship Comes Ease"),
+        ("112:1", "Surah Al-Ikhlas"),
+    ]
+    for ref_key, ref_title in quran_ref_titles:
+        if ref_key in src:
+            return ref_title
+
+    if cat in ("QUR'AN", "QURAN RECITATION") and src:
+        return src.split("—")[0].strip()
+
     keyword_titles = [
         ("intentions", "Actions Follow Intentions"),
         ("five pillars", "Five Pillars of Islam"),

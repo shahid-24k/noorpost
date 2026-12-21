@@ -831,7 +831,7 @@ def generate_video(
         fps = int(preset_cfg.get("fps", 24))
         out_path = str(OUTPUT_DIR / f"{base_name}.mp4")
 
-        if preset_name in ("balanced", "high_quality") and not is_extremely_long and target_duration >= 3.0:
+        if preset_name in ("balanced", "high_quality") and target_duration >= 3.0:
             from cinematic_renderer import render_cinematic_mp4
             from thumbnail_engine import detect_thumbnail_category
 
