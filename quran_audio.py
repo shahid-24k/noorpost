@@ -32,6 +32,7 @@ def fetch_quran_timing_segments(
     ayah: int,
     duration: float,
     translation_hint: str = "",
+    allow_single: bool = False,
 ) -> list:
     """
     Fetch real Mishary Alafasy word-level timestamps and word-aligned Arabic,
@@ -129,7 +130,7 @@ def fetch_quran_timing_segments(
         else:
             phrases_words.append(grp)
 
-    if len(phrases_words) <= 1:
+    if len(phrases_words) <= 1 and not allow_single:
         return []
 
     body_start = 0.45
@@ -302,17 +303,37 @@ def _download_recitation(surah: int, ayah: int, destination: Path) -> Dict[str, 
     )
 
 
-def prepare_quran_recitation(item: Dict[str, Any]) -> Dict[str, Any]:
+def extract_ayah_range(item: Dict[str, Any]) -> Tuple[int, int, int]:
     """
-    Retrieve and validate authentic Qur'anic recitation for the given verse.
-    Enforces that:
-    1. A valid Surah and Ayah reference is parsed.
-    2. Recitation audio is authentic (Alafasy), decodable, and audible.
-    3. Background music is strictly prohibited.
+    Extract (surah_number, start_ayah, end_ayah) from content item fields or source string.
+    Supports ranges like 'Qur'an 20:25-28' as well as single ayahs 'Qur'an 2:255'.
     """
-    surah, ayah = extract_ayah_reference(item)
-    destination = QURAN_AUDIO_DIR / f"{surah:03d}_{ayah:03d}_{QURAN_AUDIO_EDITION}.mp3"
+    candidates = [
+        str(item.get("source", "")),
+        str(item.get("source_url", "")),
+        str(item.get("reference", "")),
+        str(item.get("verse_key", "")),
+        str(item.get("type", "")),
+    ]
+    for candidate in candidates:
+        m_range = re.search(
+            r"(?:qur['’]?an|surah)?\s*(\d{1,3})\s*[:：/ ]\s*(\d{1,3})\s*[-–]\s*(\d{1,3})",
+            candidate,
+            re.IGNORECASE,
+        )
+        if m_range:
+            s_num = int(m_range.group(1))
+            a_start = int(m_range.group(2))
+            a_end = int(m_range.group(3))
+            if 1 <= s_num <= 114 and 1 <= a_start <= a_end:
+                return s_num, a_start, a_end
 
+    s_num, a_num = extract_ayah_reference(item)
+    return s_num, a_num, a_num
+
+
+def _get_or_download_single_ayah(surah: int, ayah: int) -> Tuple[Path, Dict[str, Any]]:
+    destination = QURAN_AUDIO_DIR / f"{surah:03d}_{ayah:03d}_{QURAN_AUDIO_EDITION}.mp3"
     if destination.is_file():
         try:
             val_meta = validate_audio_file(destination, min_bytes=5000, min_mean_volume_db=-45.0)
@@ -323,29 +344,104 @@ def prepare_quran_recitation(item: Dict[str, Any]) -> Dict[str, Any]:
                 "mean_volume_db": val_meta["mean_volume_db"],
             }
             log(f"Qur'an recitation cache verified: Surah {surah}:{ayah} ({result['duration']:.2f}s).")
+            return destination, result
         except Exception as exc:
             log(f"Cached Qur'an recitation failed validation; replacing it: {exc}", level="WARNING")
             destination.unlink(missing_ok=True)
-            result = _download_recitation(surah, ayah, destination)
-    else:
-        result = _download_recitation(surah, ayah, destination)
+    result = _download_recitation(surah, ayah, destination)
+    return destination, result
 
-    timing_segments = fetch_quran_timing_segments(
-        surah=surah,
-        ayah=ayah,
-        duration=float(result["duration"]),
-        translation_hint=str(item.get("translation", "")),
-    )
+
+def prepare_quran_recitation(item: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Retrieve and validate authentic Qur'anic recitation for the given verse or verse range.
+    Enforces that:
+    1. A valid Surah and Ayah (or Ayah range) reference is parsed.
+    2. Recitation audio is authentic (Alafasy), decodable, and audible.
+    3. Background music is strictly prohibited.
+    """
+    surah, start_ayah, end_ayah = extract_ayah_range(item)
+
+    if end_ayah > start_ayah and (end_ayah - start_ayah) <= 10:
+        destination = QURAN_AUDIO_DIR / f"{surah:03d}_{start_ayah:03d}_{end_ayah:03d}_{QURAN_AUDIO_EDITION}.mp3"
+        ayah_parts = []
+        for a_num in range(start_ayah, end_ayah + 1):
+            p_path, p_meta = _get_or_download_single_ayah(surah, a_num)
+            ayah_parts.append((a_num, p_path, float(p_meta["duration"])))
+
+        if not destination.is_file():
+            import shutil
+            import subprocess
+            ffmpeg = shutil.which("ffmpeg")
+            if not ffmpeg:
+                raise RuntimeError("ffmpeg is required to concatenate multi-ayah Qur'an recitations.")
+            cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+            for _, p_path, _ in ayah_parts:
+                cmd.extend(["-i", str(p_path)])
+            n_parts = len(ayah_parts)
+            streams = "".join(f"[{i}:a]" for i in range(n_parts))
+            cmd.extend([
+                "-filter_complex", f"{streams}concat=n={n_parts}:v=0:a=1[outa]",
+                "-map", "[outa]", "-c:a", "libmp3lame", "-b:a", f"{QURAN_AUDIO_BITRATE}k",
+                str(destination),
+            ])
+            subprocess.run(cmd, check=True, capture_output=True, timeout=60)
+
+        val_meta = validate_audio_file(destination, min_bytes=5000, min_mean_volume_db=-45.0)
+        result = {
+            "audio_path": str(destination),
+            "duration": float(val_meta["duration"]),
+            "codec": val_meta["codec"],
+            "mean_volume_db": val_meta["mean_volume_db"],
+        }
+
+        timing_segments = []
+        offset = 0.0
+        body_end = max(1.45, float(result["duration"]) - 0.35)
+        for idx_a, (a_num, _, a_dur) in enumerate(ayah_parts):
+            sub_segs = fetch_quran_timing_segments(
+                surah=surah,
+                ayah=a_num,
+                duration=a_dur,
+                allow_single=True,
+            )
+            for s in sub_segs:
+                s_start = max(0.45, offset + float(s["start"]) - (0.45 if idx_a > 0 else 0.0))
+                s_end = min(body_end, offset + float(s["end"]))
+                if idx_a == len(ayah_parts) - 1 and s is sub_segs[-1]:
+                    s_end = body_end
+                timing_segments.append({
+                    "arabic": s["arabic"],
+                    "transliteration": s["transliteration"],
+                    "translation": s["translation"],
+                    "start": round(s_start, 3),
+                    "end": round(max(s_start + 0.5, s_end), 3),
+                })
+            offset += a_dur
+        ref_label = f"Surah {surah}:{start_ayah}-{end_ayah}"
+        track_id = f"quran_{surah:03d}_{start_ayah:03d}_{end_ayah:03d}_{QURAN_AUDIO_EDITION}"
+        track_title = f"Qur'an {surah}:{start_ayah}-{end_ayah} — Mishary Rashid Alafasy"
+    else:
+        destination, result = _get_or_download_single_ayah(surah, start_ayah)
+        timing_segments = fetch_quran_timing_segments(
+            surah=surah,
+            ayah=start_ayah,
+            duration=float(result["duration"]),
+            translation_hint=str(item.get("translation", "")),
+        )
+        ref_label = f"Surah {surah}:{start_ayah}"
+        track_id = f"quran_{surah:03d}_{start_ayah:03d}_{QURAN_AUDIO_EDITION}"
+        track_title = f"Qur'an {surah}:{start_ayah} — Mishary Rashid Alafasy"
 
     result.update({
-        "track_id": f"quran_{surah:03d}_{ayah:03d}_{QURAN_AUDIO_EDITION}",
-        "track_title": f"Qur'an {surah}:{ayah} — Mishary Rashid Alafasy",
+        "track_id": track_id,
+        "track_title": track_title,
         "audio_path": str(destination),
         "start_time": 0.0,
         "end_time": float(result["duration"]),
         "duration": float(result["duration"]),
         "volume": 1.0,
-        "highlight_label": f"Surah {surah}:{ayah} Complete Recitation",
+        "highlight_label": f"{ref_label} Complete Recitation",
         "attribution": "",
         "license_status": "AUTHENTIC_QURAN_RECITATION",
         "mood": "quran_recitation",
@@ -353,7 +449,7 @@ def prepare_quran_recitation(item: Dict[str, Any]) -> Dict[str, Any]:
         "loop": False,
         "preserve_original": True,
         "surah_number": surah,
-        "ayah_number": ayah,
+        "ayah_number": start_ayah,
         "timing_segments": timing_segments,
     })
     return result
