@@ -191,6 +191,9 @@ def generate_media(
         if audio_info.get("duration"):
 
             video_dur = max(5.0, float(audio_info["duration"]))
+        if audio_info.get("timing_segments") and not dua.get("timing_segments"):
+            dua = dict(dua)
+            dua["timing_segments"] = audio_info["timing_segments"]
     else:
         audio_info = nasheed_engine.prepare_audio_for_video(dua, float(video_dur))
         if not audio_info or not audio_info.get("audio_path"):

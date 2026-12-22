@@ -24,6 +24,155 @@ QURAN_AUDIO_EDITION = "ar.alafasy"
 QURAN_AUDIO_BITRATE = 128
 QURAN_AUDIO_DIR = config.BASE_DIR / "assets" / "audio" / "quran_recitations"
 QURAN_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+QURAN_TIMING_CACHE_FILE = config.BASE_DIR / "assets" / "cache" / "quran_timing_cache.json"
+
+
+def fetch_quran_timing_segments(
+    surah: int,
+    ayah: int,
+    duration: float,
+    translation_hint: str = "",
+) -> list:
+    """
+    Fetch real Mishary Alafasy word-level timestamps and word-aligned Arabic,
+    transliteration, and English meaning from Quran.com v4 API (with disk cache).
+    Returns a list of phrase dicts [{arabic, transliteration, translation, start, end}]
+    or [] if unavailable.
+    """
+    import json
+
+    cache_key = f"{int(surah)}:{int(ayah)}"
+    cache: dict = {}
+    if QURAN_TIMING_CACHE_FILE.is_file():
+        try:
+            cache = json.loads(QURAN_TIMING_CACHE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            cache = {}
+
+    entry = cache.get(cache_key)
+    if not isinstance(entry, dict) or not entry.get("words") or not entry.get("ts"):
+        try:
+            rec_url = f"https://api.quran.com/api/v4/chapter_recitations/7/{int(surah)}?segments=true"
+            w_url = f"https://api.quran.com/api/v4/verses/by_key/{int(surah)}:{int(ayah)}?words=true&word_fields=text_uthmani"
+            req1 = urllib.request.Request(rec_url, headers={"User-Agent": "NoorPost/2.3"})
+            req2 = urllib.request.Request(w_url, headers={"User-Agent": "NoorPost/2.3"})
+            with urllib.request.urlopen(req1, timeout=10) as r1:
+                rec_data = json.loads(r1.read().decode("utf-8"))
+            with urllib.request.urlopen(req2, timeout=10) as r2:
+                w_data = json.loads(r2.read().decode("utf-8"))
+
+            ts_list = (rec_data.get("audio_file") or {}).get("timestamps") or []
+            ts_entry = next((t for t in ts_list if t.get("verse_key") == cache_key), None)
+            words_raw = (w_data.get("verse") or {}).get("words") or []
+            words = [w for w in words_raw if w.get("char_type_name") == "word"]
+            if not ts_entry or not words or not ts_entry.get("segments"):
+                return []
+
+            entry = {
+                "ts": {
+                    "timestamp_from": ts_entry.get("timestamp_from", 0),
+                    "timestamp_to": ts_entry.get("timestamp_to", 0),
+                    "segments": ts_entry.get("segments", []),
+                },
+                "words": [
+                    {
+                        "pos": int(w.get("position", idx + 1)),
+                        "arabic": str(w.get("text_uthmani") or "").strip(),
+                        "transliteration": str((w.get("transliteration") or {}).get("text") or "").strip(),
+                        "translation": str((w.get("translation") or {}).get("text") or "").strip(),
+                    }
+                    for idx, w in enumerate(words)
+                ],
+            }
+            QURAN_TIMING_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            cache[cache_key] = entry
+            QURAN_TIMING_CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception as exc:
+            log(f"Quran.com timing lookup skipped ({cache_key}): {exc}", level="INFO")
+            return []
+
+    words = entry["words"]
+    ts_from = float(entry["ts"].get("timestamp_from", 0))
+    segs = entry["ts"].get("segments") or []
+
+    word_times = {}
+    for seg in segs:
+        if isinstance(seg, list) and len(seg) >= 3:
+            wpos = int(seg[0])
+            s_sec = max(0.0, (float(seg[1]) - ts_from) / 1000.0)
+            e_sec = max(s_sec + 0.05, (float(seg[2]) - ts_from) / 1000.0)
+            if wpos in word_times:
+                word_times[wpos] = (min(word_times[wpos][0], s_sec), max(word_times[wpos][1], e_sec))
+            else:
+                word_times[wpos] = (s_sec, e_sec)
+
+    # Group words at Qur'anic waqf pause marks (ۖ ۗ ۚ ۛ ۙ) into readable phrases
+    waqf_groups = []
+    cur_group = []
+    for w in words:
+        cur_group.append(w)
+        if any(mark in w["arabic"] for mark in ("ۖ", "ۗ", "ۚ", "ۛ", "ۙ")):
+            waqf_groups.append(cur_group)
+            cur_group = []
+    if cur_group:
+        waqf_groups.append(cur_group)
+
+    phrases_words = []
+    for grp in waqf_groups:
+        if len(grp) > 10:
+            sub_n = max(2, (len(grp) + 7) // 8)
+            for i in range(sub_n):
+                s_i = round(i * len(grp) / sub_n)
+                e_i = round((i + 1) * len(grp) / sub_n)
+                if grp[s_i:e_i]:
+                    phrases_words.append(grp[s_i:e_i])
+        else:
+            phrases_words.append(grp)
+
+    if len(phrases_words) <= 1:
+        return []
+
+    body_start = 0.45
+    body_end = max(body_start + 1.0, float(duration) - 0.35)
+
+    en_clauses = []
+    if translation_hint and translation_hint.strip():
+        en_clauses = [c.strip() for c in re.split(r"(?<=[.;?!,])\s+", translation_hint.strip()) if c.strip()]
+    use_exact_clauses = len(en_clauses) == len(phrases_words)
+
+    out = []
+    prev_end = body_start
+    for idx, grp in enumerate(phrases_words):
+        times = [word_times[w["pos"]] for w in grp if w["pos"] in word_times]
+        if times:
+            raw_s = min(t[0] for t in times)
+            raw_e = max(t[1] for t in times)
+        else:
+            raw_s = prev_end
+            raw_e = prev_end + (body_end - body_start) / len(phrases_words)
+
+        p_start = prev_end if idx > 0 else max(body_start, raw_s)
+        p_end = min(body_end, max(p_start + 0.6, raw_e))
+        if idx == len(phrases_words) - 1:
+            p_end = body_end
+        prev_end = p_end
+
+        ar_text = " ".join(w["arabic"] for w in grp).strip()
+        tr_text = " ".join(w["transliteration"] for w in grp if w["transliteration"]).strip()
+        if use_exact_clauses:
+            en_text = en_clauses[idx]
+        else:
+            en_text = " ".join(w["translation"] for w in grp if w["translation"]).strip()
+
+        out.append({
+            "arabic": ar_text,
+            "transliteration": tr_text,
+            "translation": en_text,
+            "start": round(p_start, 3),
+            "end": round(p_end, 3),
+        })
+
+    return out
 
 
 def is_quranic_content(item: Dict[str, Any]) -> bool:
@@ -181,6 +330,13 @@ def prepare_quran_recitation(item: Dict[str, Any]) -> Dict[str, Any]:
     else:
         result = _download_recitation(surah, ayah, destination)
 
+    timing_segments = fetch_quran_timing_segments(
+        surah=surah,
+        ayah=ayah,
+        duration=float(result["duration"]),
+        translation_hint=str(item.get("translation", "")),
+    )
+
     result.update({
         "track_id": f"quran_{surah:03d}_{ayah:03d}_{QURAN_AUDIO_EDITION}",
         "track_title": f"Qur'an {surah}:{ayah} — Mishary Rashid Alafasy",
@@ -198,6 +354,7 @@ def prepare_quran_recitation(item: Dict[str, Any]) -> Dict[str, Any]:
         "preserve_original": True,
         "surah_number": surah,
         "ayah_number": ayah,
+        "timing_segments": timing_segments,
     })
     return result
 

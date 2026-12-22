@@ -330,54 +330,16 @@ def _split_quran_phrases(
                 for idx, seg in enumerate(valid_segs)
             ]
 
-    waqf_parts = [p.strip() for p in re.split(r"(?<=[ۖۗۚۛۙ])\s+", ar_clean) if p.strip()]
-    ar_chunks: List[str] = []
-    if len(waqf_parts) > 1:
-        for part in waqf_parts:
-            p_words = part.split()
-            if len(p_words) > 10:
-                sub_n = max(2, (len(p_words) + 7) // 8)
-                ar_chunks.extend(_split_words_into_n(part, sub_n))
-            else:
-                ar_chunks.append(part)
-    else:
-        ar_chunks = [ar_clean]
-
-    n = len(ar_chunks)
-    if n == 1:
-        return [{
-            "arabic": ar_clean,
-            "transliteration": translit.strip(),
-            "translation": translation.strip(),
-            "start": body_start,
-            "end": body_end,
-            "sync_mode": "complete_verse",
-        }]
-
-    tr_chunks = _split_clauses_into_n(translit, n) if translit.strip() else [""] * n
-    en_chunks = _split_clauses_into_n(translation, n) if translation.strip() else [""] * n
-
-    def _weight(s: str) -> int:
-        return max(4, sum(1 for c in s if not (0x064B <= ord(c) <= 0x065F or ord(c) == 0x0670)))
-
-    weights = [_weight(c) for c in ar_chunks]
-    total_w = sum(weights) or 1
-    span = body_end - body_start
-
-    phrases: List[Dict[str, Any]] = []
-    cur_t = body_start
-    for idx in range(n):
-        seg_dur = span * (weights[idx] / total_w)
-        phrases.append({
-            "arabic": ar_chunks[idx],
-            "transliteration": tr_chunks[idx],
-            "translation": en_chunks[idx],
-            "start": cur_t,
-            "end": cur_t + seg_dur,
-            "sync_mode": "phrase_paced",
-        })
-        cur_t += seg_dur
-    return phrases
+    # Without verified audio timestamps, show the complete verse together so
+    # transliteration and translation are never mistimed relative to the recitation.
+    return [{
+        "arabic": ar_clean,
+        "transliteration": translit.strip(),
+        "translation": translation.strip(),
+        "start": body_start,
+        "end": body_end,
+        "sync_mode": "complete_verse",
+    }]
 
 
 def _render_quran_phrase_packed(
