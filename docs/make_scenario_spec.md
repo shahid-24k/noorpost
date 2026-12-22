@@ -93,6 +93,7 @@
    - **Account ID:** `17841463111853515`
    - **Video URL:** `{{3.direct_video_url}}`
    - **Caption:** `{{3.caption_text}}`
+   - **Cover Frame (`thumb_offset`):** `0` (uses embedded opening branded cover frame at `t = 0.0s`)
    - **Share to Feed:** `Yes`
    - **Error Handling Directive:** Right-click Module 6 -> **Add error handler** -> select **Ignore**.
 

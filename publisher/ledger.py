@@ -16,6 +16,10 @@ from pathlib import Path
 
 class LedgerStatus:
     DISCOVERED = "DISCOVERED"
+    GENERATED = "GENERATED"
+    VALIDATED = "VALIDATED"
+    UPLOADED_TO_DROPBOX = "UPLOADED_TO_DROPBOX"
+    READY_FOR_MAKE = "READY_FOR_MAKE"
     DUPLICATE_SOURCE = "DUPLICATE_SOURCE"
     ALREADY_PUBLISHED = "ALREADY_PUBLISHED"
     READY = "READY"
@@ -27,6 +31,8 @@ class LedgerStatus:
     PUBLISH_UNKNOWN = "PUBLISH_UNKNOWN"
     PUBLISHED = "PUBLISHED"
     PUBLISHED_NEEDS_RECONCILIATION = "PUBLISHED_NEEDS_RECONCILIATION"
+    NEEDS_RECONCILIATION = "NEEDS_RECONCILIATION"
+    FAILED = "FAILED"
     FAILED_RETRYABLE = "FAILED_RETRYABLE"
     FAILED_PERMANENT = "FAILED_PERMANENT"
     NEEDS_REVIEW = "NEEDS_REVIEW"
@@ -34,6 +40,10 @@ class LedgerStatus:
 
 VALID_STATUSES: Set[str] = {
     LedgerStatus.DISCOVERED,
+    LedgerStatus.GENERATED,
+    LedgerStatus.VALIDATED,
+    LedgerStatus.UPLOADED_TO_DROPBOX,
+    LedgerStatus.READY_FOR_MAKE,
     LedgerStatus.DUPLICATE_SOURCE,
     LedgerStatus.ALREADY_PUBLISHED,
     LedgerStatus.READY,
@@ -45,6 +55,8 @@ VALID_STATUSES: Set[str] = {
     LedgerStatus.PUBLISH_UNKNOWN,
     LedgerStatus.PUBLISHED,
     LedgerStatus.PUBLISHED_NEEDS_RECONCILIATION,
+    LedgerStatus.NEEDS_RECONCILIATION,
+    LedgerStatus.FAILED,
     LedgerStatus.FAILED_RETRYABLE,
     LedgerStatus.FAILED_PERMANENT,
     LedgerStatus.NEEDS_REVIEW,
@@ -60,12 +72,49 @@ TERMINAL_STATUSES: Set[str] = {
 # Permitted state transitions for validation
 ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
     LedgerStatus.DISCOVERED: {
+        LedgerStatus.GENERATED,
+        LedgerStatus.VALIDATED,
+        LedgerStatus.UPLOADED_TO_DROPBOX,
+        LedgerStatus.READY_FOR_MAKE,
         LedgerStatus.DUPLICATE_SOURCE,
         LedgerStatus.ALREADY_PUBLISHED,
         LedgerStatus.READY,
         LedgerStatus.INTENT,
         LedgerStatus.NEEDS_REVIEW,
+        LedgerStatus.FAILED,
         LedgerStatus.FAILED_PERMANENT,
+    },
+    LedgerStatus.GENERATED: {
+        LedgerStatus.VALIDATED,
+        LedgerStatus.FAILED,
+        LedgerStatus.FAILED_PERMANENT,
+        LedgerStatus.NEEDS_REVIEW,
+    },
+    LedgerStatus.VALIDATED: {
+        LedgerStatus.UPLOADED_TO_DROPBOX,
+        LedgerStatus.READY,
+        LedgerStatus.FAILED,
+        LedgerStatus.FAILED_PERMANENT,
+        LedgerStatus.NEEDS_REVIEW,
+    },
+    LedgerStatus.UPLOADED_TO_DROPBOX: {
+        LedgerStatus.READY_FOR_MAKE,
+        LedgerStatus.READY,
+        LedgerStatus.FAILED,
+        LedgerStatus.FAILED_RETRYABLE,
+        LedgerStatus.FAILED_PERMANENT,
+        LedgerStatus.NEEDS_REVIEW,
+    },
+    LedgerStatus.READY_FOR_MAKE: {
+        LedgerStatus.INTENT,
+        LedgerStatus.PUBLISH_SENT,
+        LedgerStatus.PUBLISHED,
+        LedgerStatus.PUBLISH_UNKNOWN,
+        LedgerStatus.NEEDS_RECONCILIATION,
+        LedgerStatus.FAILED,
+        LedgerStatus.FAILED_RETRYABLE,
+        LedgerStatus.FAILED_PERMANENT,
+        LedgerStatus.NEEDS_REVIEW,
     },
     LedgerStatus.DUPLICATE_SOURCE: {
         LedgerStatus.NEEDS_REVIEW,  # Operator review can reclassify
@@ -116,12 +165,30 @@ ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
         LedgerStatus.PUBLISHED,  # Reconciled from Instagram API query
         LedgerStatus.ALREADY_PUBLISHED,
         LedgerStatus.PUBLISHED_NEEDS_RECONCILIATION,
+        LedgerStatus.NEEDS_RECONCILIATION,
+        LedgerStatus.FAILED,
         LedgerStatus.FAILED_PERMANENT,
         LedgerStatus.NEEDS_REVIEW,
     },
     LedgerStatus.PUBLISHED: set(),  # Terminal success
     LedgerStatus.PUBLISHED_NEEDS_RECONCILIATION: {
         LedgerStatus.PUBLISHED,
+        LedgerStatus.NEEDS_RECONCILIATION,
+        LedgerStatus.NEEDS_REVIEW,
+    },
+    LedgerStatus.NEEDS_RECONCILIATION: {
+        LedgerStatus.PUBLISHED,
+        LedgerStatus.ALREADY_PUBLISHED,
+        LedgerStatus.FAILED,
+        LedgerStatus.FAILED_PERMANENT,
+        LedgerStatus.NEEDS_REVIEW,
+    },
+    LedgerStatus.FAILED: {
+        LedgerStatus.READY,
+        LedgerStatus.READY_FOR_MAKE,
+        LedgerStatus.GENERATED,
+        LedgerStatus.FAILED_RETRYABLE,
+        LedgerStatus.FAILED_PERMANENT,
         LedgerStatus.NEEDS_REVIEW,
     },
     LedgerStatus.FAILED_RETRYABLE: {

@@ -292,10 +292,29 @@ def publish_media(video_id: int, video_path: str, caption: str, dua: Dict[str, A
     try:
         ig_res = post_reel(video_path, caption)
         results["instagram"] = ig_res
+        platform = ig_res.get("platform", "dropbox_make")
+        ledger_status = str(ig_res.get("ledger_status", "")).upper()
+
+        if platform == "instagram_direct" and ig_res.get("success") and ledger_status == "PUBLISHED":
+            pub_status = "published"
+            rec_status = "success"
+        elif ig_res.get("success") and platform in ("dropbox_make", "dropbox_storage"):
+            pub_status = "ready_for_make"
+            rec_status = "ready_for_make"
+        elif ledger_status == "PUBLISH_UNKNOWN":
+            pub_status = "publish_unknown"
+            rec_status = "publish_unknown"
+        elif ledger_status in ("NEEDS_RECONCILIATION", "PUBLISHED_NEEDS_RECONCILIATION"):
+            pub_status = "needs_reconciliation"
+            rec_status = "needs_reconciliation"
+        else:
+            pub_status = "failed"
+            rec_status = "failed"
+
         record_publication(
             video_id=video_id,
-            platform="dropbox_make",
-            status="success" if ig_res.get("success") else "failed",
+            platform=platform,
+            status=rec_status,
             remote_url=ig_res.get("url"),
             remote_id=ig_res.get("remote_id"),
             error_message=ig_res.get("error"),
@@ -303,10 +322,10 @@ def publish_media(video_id: int, video_path: str, caption: str, dua: Dict[str, A
     except Exception as e:
         log(f"Dropbox handoff exception: {e}", level="ERROR")
         results["instagram"] = {"success": False, "error": str(e)}
+        pub_status = "failed"
         record_publication(video_id=video_id, platform="dropbox_make", status="failed", error_message=str(e))
 
-    any_success = any(isinstance(r, dict) and r.get("success") for r in results.values())
-    update_video_status(video_id, "published" if any_success else "failed")
+    update_video_status(video_id, pub_status)
     return results
 
 

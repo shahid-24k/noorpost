@@ -62,12 +62,29 @@ class SunnahApiClient:
 
     API_ACCESS_REQUEST_ISSUE = "https://github.com/sunnah-com/api/issues/4291"
 
-    def __init__(self, api_key: Optional[str] = None, base_url: str = BASE_URL):
+    def __init__(self, api_key: Optional[str] = None, base_url: str = BASE_URL, cache_ttl_seconds: int = 86400 * 7):
         self.api_key = (api_key or os.getenv("SUNNAH_API_KEY") or getattr(config, "SUNNAH_API_KEY", "")).strip()
         self.base_url = base_url.rstrip("/")
         self.cache_file = CACHE_FILE
+        self.cache_ttl_seconds = max(0, int(cache_ttl_seconds))
         self._cache = self._load_cache()
         self._last_request_time = 0.0
+
+    def _is_cache_entry_valid(self, entry: Any) -> bool:
+        if not isinstance(entry, dict) or "data" not in entry or "cached_at" not in entry:
+            return False
+        if self.cache_ttl_seconds <= 0:
+            return False
+        try:
+            from datetime import timezone
+            cached_str = str(entry["cached_at"]).replace("Z", "+00:00")
+            cached_dt = datetime.fromisoformat(cached_str)
+            if cached_dt.tzinfo is None:
+                cached_dt = cached_dt.replace(tzinfo=timezone.utc)
+            age = (datetime.now(timezone.utc) - cached_dt).total_seconds()
+            return 0 <= age <= self.cache_ttl_seconds
+        except Exception:
+            return False
 
     # ── Cache Management ─────────────────────────────────────────────────────────
     def _load_cache(self) -> Dict[str, Any]:
@@ -111,12 +128,12 @@ class SunnahApiClient:
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
         cache_key = f"{url}?{json.dumps(params or {}, sort_keys=True)}"
 
-        # Return cached response if available
+        # Return cached response if available and not expired
         if cache_key in self._cache:
             entry = self._cache[cache_key]
-            if isinstance(entry, dict) and "data" in entry and "cached_at" in entry:
+            if self._is_cache_entry_valid(entry):
                 return entry["data"]
-            return entry
+            del self._cache[cache_key]
 
         # Throttle to respect 1 req/sec maximum rate limit
         elapsed = time.time() - self._last_request_time

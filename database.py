@@ -16,7 +16,9 @@ from logger import log
 # Canonical Status Constants
 VALID_REVIEW_STATUSES: Set[str] = {"draft", "needs_review", "approved", "rejected"}
 VALID_VIDEO_STATUSES: Set[str] = {
-    "draft", "generated", "pending_approval", "approved", "scheduled", "published", "failed", "rejected"
+    "draft", "generated", "validated", "uploaded_to_dropbox", "ready_for_make",
+    "pending_approval", "approved", "scheduled", "published", "publish_unknown",
+    "needs_reconciliation", "failed", "rejected",
 }
 
 def _get_connection() -> sqlite3.Connection:

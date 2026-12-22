@@ -290,44 +290,78 @@ def _split_quran_phrases(
     translit: str,
     translation: str,
     duration: float,
+    timing_segments: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
     """
-    Split a Qur'anic verse into synchronized (arabic, transliteration, translation, start, end)
-    phrases paced to the audio recitation duration.
+    Build synchronized Qur'an presentation segments.
+    - Uses explicit timestamped segments when trustworthy timing data is provided.
+    - Otherwise uses a validated waqf-phrase presentation for long multi-clause verses
+      or a complete-verse presentation for shorter verses (never claiming word-perfect
+      timestamp alignment from estimated text weights).
     """
     import re
 
     ar_clean = arabic.strip()
+    body_start = 0.45
+    body_end = max(body_start + 1.0, duration - 0.35)
+
+    if timing_segments and isinstance(timing_segments, list):
+        valid_segs = [
+            s for s in timing_segments
+            if isinstance(s, dict)
+            and s.get("arabic")
+            and isinstance(s.get("start"), (int, float))
+            and isinstance(s.get("end"), (int, float))
+            and float(s["end"]) > float(s["start"])
+        ]
+        if valid_segs:
+            n = len(valid_segs)
+            tr_chunks = _split_clauses_into_n(translit, n) if translit.strip() else [""] * n
+            en_chunks = _split_clauses_into_n(translation, n) if translation.strip() else [""] * n
+            return [
+                {
+                    "arabic": str(seg["arabic"]).strip(),
+                    "transliteration": str(seg.get("transliteration") or tr_chunks[idx]).strip(),
+                    "translation": str(seg.get("translation") or en_chunks[idx]).strip(),
+                    "start": max(body_start, float(seg["start"])),
+                    "end": min(body_end, float(seg["end"])),
+                    "sync_mode": "timestamped",
+                }
+                for idx, seg in enumerate(valid_segs)
+            ]
+
     waqf_parts = [p.strip() for p in re.split(r"(?<=[ۖۗۚۛۙ])\s+", ar_clean) if p.strip()]
     ar_chunks: List[str] = []
-    for part in waqf_parts:
-        p_words = part.split()
-        if len(p_words) > 10:
-            sub_n = max(2, (len(p_words) + 7) // 8)
-            ar_chunks.extend(_split_words_into_n(part, sub_n))
-        else:
-            ar_chunks.append(part)
-
-    if len(ar_chunks) <= 1:
-        ar_words = ar_clean.split()
-        if len(ar_words) > 10 and duration >= 8.0:
-            n_chunks = min(6, max(2, round(duration / 4.5)))
-            ar_chunks = _split_words_into_n(ar_clean, n_chunks)
-        else:
-            ar_chunks = [ar_clean]
+    if len(waqf_parts) > 1:
+        for part in waqf_parts:
+            p_words = part.split()
+            if len(p_words) > 10:
+                sub_n = max(2, (len(p_words) + 7) // 8)
+                ar_chunks.extend(_split_words_into_n(part, sub_n))
+            else:
+                ar_chunks.append(part)
+    else:
+        ar_chunks = [ar_clean]
 
     n = len(ar_chunks)
+    if n == 1:
+        return [{
+            "arabic": ar_clean,
+            "transliteration": translit.strip(),
+            "translation": translation.strip(),
+            "start": body_start,
+            "end": body_end,
+            "sync_mode": "complete_verse",
+        }]
+
     tr_chunks = _split_clauses_into_n(translit, n) if translit.strip() else [""] * n
     en_chunks = _split_clauses_into_n(translation, n) if translation.strip() else [""] * n
 
-    # Weight timing by non-diacritic Arabic character length
     def _weight(s: str) -> int:
         return max(4, sum(1 for c in s if not (0x064B <= ord(c) <= 0x065F or ord(c) == 0x0670)))
 
     weights = [_weight(c) for c in ar_chunks]
     total_w = sum(weights) or 1
-    body_start = 0.45
-    body_end = max(body_start + 1.0, duration - 0.35)
     span = body_end - body_start
 
     phrases: List[Dict[str, Any]] = []
@@ -340,6 +374,7 @@ def _split_quran_phrases(
             "translation": en_chunks[idx],
             "start": cur_t,
             "end": cur_t + seg_dur,
+            "sync_mode": "phrase_paced",
         })
         cur_t += seg_dur
     return phrases
@@ -508,6 +543,7 @@ def render_cinematic_mp4(
             translit=str(dua.get("transliteration", "")),
             translation=str(dua.get("translation", "")),
             duration=duration,
+            timing_segments=dua.get("timing_segments"),
         )
 
     # Pre-render static frame chrome (double border + watermark)

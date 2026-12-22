@@ -1,0 +1,108 @@
+{
+  "scenario_id": 4329862,
+  "exported_at": "2026-12-22T08:54:13Z",
+  "name": "NoorPost v2 — Dropbox → Caption → Instagram (Auto-Publish)",
+  "scheduling": {
+    "type": "indefinitely",
+    "interval": 900
+  },
+  "version": 22,
+  "last_edit": "2026-12-21T09:35:11.408Z",
+  "blueprint": {
+    "flow": [
+      {
+        "id": 1,
+        "module": "dropbox:watchFiles2",
+        "version": 5,
+        "parameters": {
+          "path": "/NoorPost",
+          "limit": 2,
+          "recursive": false,
+          "undefined": "list",
+          "__IMTCONN__": 12254506
+        },
+        "mapper": {}
+      },
+      {
+        "id": 5,
+        "module": "dropbox:getFile",
+        "version": 5,
+        "filter": {
+          "name": "Only MP4 files",
+          "conditions": [
+            [
+              { "a": "{{1.name}}", "b": ".mp4", "o": "text:endwith" },
+              { "a": "{{1.size}}", "b": "10000", "o": "number:greater" }
+            ]
+          ]
+        },
+        "parameters": { "__IMTCONN__": 12254506 },
+        "mapper": {
+          "path": "{{replace(1.path_lower; \".mp4\"; \"_caption.txt\")}}",
+          "select": "map"
+        }
+      },
+      {
+        "id": 10,
+        "module": "util:TransformEncoding",
+        "version": 1,
+        "parameters": {},
+        "mapper": {
+          "cpin": "utf8",
+          "data": "{{5.data}}",
+          "cpout": "utf8"
+        }
+      },
+      {
+        "id": 8,
+        "module": "dropbox:updateShareLink",
+        "version": 5,
+        "parameters": { "__IMTCONN__": 12254506 },
+        "mapper": {
+          "path": "{{1.path_lower}}",
+          "action": "revoke",
+          "select": "map",
+          "linkAccLevel": "viewer"
+        }
+      },
+      {
+        "id": 9,
+        "module": "dropbox:createShareLink",
+        "version": 5,
+        "parameters": { "__IMTCONN__": 12254506 },
+        "mapper": {
+          "path": "{{1.path_lower}}",
+          "select": "map",
+          "settings": { "access": "viewer", "allow_download": true }
+        }
+      },
+      {
+        "id": 2,
+        "module": "instagram-business:CreateAReelPost",
+        "version": 1,
+        "parameters": { "__IMTCONN__": 12431534 },
+        "mapper": {
+          "caption": "{{ifempty(trim(10.data); \"Authentic Islamic reminder. Reflect, learn and act upon verified knowledge.\")}}",
+          "accountId": "17841463111853515",
+          "video_url": "{{replace(9.downloadUrl; \"www.dropbox.com\"; \"dl.dropboxusercontent.com\")}}",
+          "share_to_feed": true
+        }
+      }
+    ],
+    "metadata": {
+      "instant": false,
+      "version": 1,
+      "scenario": {
+        "dlq": false,
+        "dataloss": false,
+        "maxErrors": 3,
+        "autoCommit": true,
+        "roundtrips": 1,
+        "sequential": false,
+        "confidential": false,
+        "freshVariables": false,
+        "autoCommitTriggerLast": true
+      }
+    }
+  }
+}

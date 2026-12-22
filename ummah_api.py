@@ -95,13 +95,30 @@ class UmmahApiClient:
 
     ALLOWED_COLLECTIONS = ALLOWED_HADITH_COLLECTIONS
 
-    def __init__(self, api_key: Optional[str] = None, base_url: str = BASE_URL, cache_file: Optional[Path] = None):
+    def __init__(self, api_key: Optional[str] = None, base_url: str = BASE_URL, cache_file: Optional[Path] = None, cache_ttl_seconds: int = 86400 * 7):
 
         self.api_key = (api_key or os.getenv("UMMAH_API_KEY") or getattr(config, "UMMAH_API_KEY", "")).strip()
         self.base_url = base_url.rstrip("/")
         self.cache_file = Path(cache_file) if cache_file else CACHE_FILE
+        self.cache_ttl_seconds = max(0, int(cache_ttl_seconds))
         self._cache = self._load_cache()
         self._last_request_time = 0.0
+
+    def _is_cache_entry_valid(self, entry: Any) -> bool:
+        if not isinstance(entry, dict) or "data" not in entry or "cached_at" not in entry:
+            return False
+        if self.cache_ttl_seconds <= 0:
+            return False
+        try:
+            cached_str = str(entry["cached_at"]).replace("Z", "+00:00")
+            from datetime import datetime, timezone
+            cached_dt = datetime.fromisoformat(cached_str)
+            if cached_dt.tzinfo is None:
+                cached_dt = cached_dt.replace(tzinfo=timezone.utc)
+            age = (datetime.now(timezone.utc) - cached_dt).total_seconds()
+            return 0 <= age <= self.cache_ttl_seconds
+        except Exception:
+            return False
 
 
     def _load_cache(self) -> Dict[str, Any]:
@@ -153,9 +170,9 @@ class UmmahApiClient:
 
         if cache_key in self._cache:
             entry = self._cache[cache_key]
-            if isinstance(entry, dict) and "data" in entry and "cached_at" in entry:
+            if self._is_cache_entry_valid(entry):
                 return entry["data"]
-            return entry
+            del self._cache[cache_key]
 
 
         elapsed = time.time() - self._last_request_time
@@ -457,11 +474,14 @@ class UmmahApiClient:
         if not ayah.get("arabic") or not ayah.get("translation"):
             return False, f"Qur'an {surah_number}:{ayah_number} returned incomplete text.", None
 
+        if int(ayah.get("surah_number", -1)) != int(surah_number) or int(ayah.get("ayah_number", -1)) != int(ayah_number):
+            return False, f"Reference mismatch: expected Qur'an {surah_number}:{ayah_number}.", None
+
         if candidate_arabic:
             norm_cand = normalize_arabic(candidate_arabic)
             norm_auth = normalize_arabic(ayah["arabic"])
 
-            if norm_cand not in norm_auth and norm_auth not in norm_cand:
+            if not norm_cand or norm_cand != norm_auth:
                 return False, f"Arabic text mismatch for Qur'an {surah_number}:{ayah_number}.", None
 
         return True, f"Verified Qur'an {surah_number}:{ayah_number} via UmmahAPI.", ayah
@@ -498,14 +518,18 @@ class UmmahApiClient:
         if any(neg in grade_str for neg in ["da'if", "daeef", "weak", "mawdu", "fabricated", "munkar"]):
             return False, f"Narration marked non-Sahih: {hadith.get('grade')}", None
 
+        if str(hadith.get("collection", "")).lower() != col or str(hadith.get("hadith_number", "")) != str(number):
+            return False, f"Reference mismatch for {col}:{number}.", None
+
         if candidate_arabic:
             norm_cand = normalize_arabic(candidate_arabic)
             norm_auth = normalize_arabic(hadith["arabic"])
 
-            if norm_cand not in norm_auth and norm_auth not in norm_cand:
-
-                snippet = norm_cand[:30]
-                if snippet not in norm_auth:
+            if norm_cand != norm_auth:
+                cand_words = set(norm_cand.split())
+                auth_words = set(norm_auth.split())
+                overlap = (len(cand_words & auth_words) / len(cand_words)) if cand_words else 0.0
+                if len(norm_cand) < 40 or overlap < 0.75:
                     return False, f"Arabic text does not match authentic narration in {hadith['source']}.", None
 
         return True, f"Verified Sahih Hadith via UmmahAPI: {hadith['source']}", hadith
@@ -560,7 +584,13 @@ class UmmahApiClient:
 
             if col not in ALLOWED_HADITH_COLLECTIONS:
                 return False, f"Hadith collection '{col}' is strictly forbidden. Only Bukhari and Muslim are allowed."
-            return True, f"Verified Sahih collection: {COLLECTION_DISPLAY_NAMES.get(col, col)}"
+            hadith_num = str(item.get("hadith_number") or "").strip()
+            if not hadith_num:
+                m_num = re.search(r"(?:bukhari|muslim)\s*[:#\s]*(\d+)", source, re.IGNORECASE)
+                hadith_num = m_num.group(1) if m_num else ""
+            if not hadith_num or not hadith_num.isdigit():
+                return False, f"Hadith item in '{COLLECTION_DISPLAY_NAMES.get(col, col)}' is missing a verified hadith number."
+            return True, f"Verified Sahih collection: {COLLECTION_DISPLAY_NAMES.get(col, col)} #{hadith_num}"
 
 
         surah_num = item.get("surah_name") or item.get("surah_number")
@@ -580,7 +610,7 @@ class UmmahApiClient:
             log(f"Quran record format failed: {reason}", level="WARNING")
             return None
 
-        translit = (ayah.get("transliteration") or "").strip() or transliterate_arabic(ayah["arabic"])
+        translit = (ayah.get("transliteration") or "").strip()
 
         return {
             "type": "Qur'anic Verse",
@@ -609,7 +639,6 @@ class UmmahApiClient:
         translit = (
             _KNOWN_HADITH_TRANSLITERATIONS.get((col_key, num_key))
             or (hadith.get("transliteration") or "").strip()
-            or transliterate_arabic(hadith["arabic"])
         )
 
         return {
