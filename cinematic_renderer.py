@@ -302,7 +302,7 @@ def _split_quran_phrases(
     import re
 
     ar_clean = arabic.strip()
-    body_start = 0.45
+    body_start = 0.0
     body_end = max(body_start + 1.0, duration - 0.35)
 
     if timing_segments and isinstance(timing_segments, list):
@@ -715,13 +715,15 @@ def render_cinematic_mp4(
 
             if phrase_packed_list:
                 # Synchronized phrase-by-phrase Arabic + Transliteration + Translation
-                for phr, pk in phrase_packed_list:
+                last_idx = len(phrase_packed_list) - 1
+                for idx_p, (phr, pk) in enumerate(phrase_packed_list):
                     ps, pe = phr["start"], phr["end"]
-                    if ps - 0.15 <= t_sec <= pe + 0.15:
-                        fade_in_p = min(1.0, max(0.0, (t_sec - ps + 0.1) / 0.35))
-                        fade_out_p = min(1.0, max(0.0, (pe + 0.1 - t_sec) / 0.30))
+                    in_window = (ps <= t_sec <= pe + 0.15) if idx_p == last_idx else (ps <= t_sec < pe)
+                    if in_window:
+                        fade_in_p = min(1.0, max(0.0, (t_sec - ps) / 0.22))
+                        fade_out_p = 1.0 if idx_p == last_idx and t_sec >= pe else min(1.0, max(0.0, (pe - t_sec) / 0.18))
                         a_phr = min(fade_in_p, fade_out_p)
-                        dy_p = int((1.0 - _ease_out_cubic(fade_in_p)) * 12)
+                        dy_p = int((1.0 - _ease_out_cubic(fade_in_p)) * 10)
                         _composite_packed(frame, pk, a_phr, dy=dy_p)
 
                 # Subtle gold recitation waveform bars above watermark
@@ -758,17 +760,9 @@ def render_cinematic_mp4(
                 src_start = 1.7 + len(tr_line_packed) * 0.18
                 _composite_packed(frame, src_packed, _alpha_window(t_sec, src_start, 0.6, duration))
 
-            # Blend category cover onto opening frames (t=0..0.45s) so Instagram's default thumb_offset=0 shows the branded cover
-            if cover_arr is not None and t_sec < 0.45:
-                cov_a = 1.0 if t_sec <= 0.15 else max(0.0, 1.0 - (t_sec - 0.15) / 0.30)
-                if cov_a >= 0.99:
-                    frame = cover_arr.copy()
-                elif cov_a > 0.01:
-                    frame = np.clip(
-                        frame.astype(np.float32) * (1.0 - cov_a) + cover_arr.astype(np.float32) * cov_a,
-                        0,
-                        255,
-                    ).astype(np.uint8)
+            # Embed branded cover on frame 0 only (for thumb_offset=0) without stalling live playback
+            if cover_arr is not None and f_idx == 0:
+                frame = cover_arr.copy()
 
             if f_idx == mid_frame_idx and not preview_saved:
                 preview_path.parent.mkdir(parents=True, exist_ok=True)

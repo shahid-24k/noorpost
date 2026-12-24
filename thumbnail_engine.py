@@ -248,35 +248,51 @@ def generate_thumbnail_title(content: Dict[str, Any], category_label: Optional[s
 
 
 def _draw_gradient_bg(img: Image.Image, top_rgb: Tuple[int, int, int], bot_rgb: Tuple[int, int, int], accent: Tuple[int, int, int]) -> None:
+    """Render a smooth vertical gradient with a soft radial golden glow (no banding)."""
+    import numpy as np
+
     W, H = img.size
-    draw = ImageDraw.Draw(img)
-    for y in range(0, H, 2):
-        ratio = y / max(1, H - 1)
-        c = tuple(int(top_rgb[i] + (bot_rgb[i] - top_rgb[i]) * ratio) for i in range(3))
-        draw.line([(0, y), (W, y)], fill=c, width=2)
-    cx, cy = W // 2, int(H * 0.44)
-    for r in range(520, 0, -10):
-        ratio = (1 - r / 520) ** 2
-        c = tuple(min(255, int(top_rgb[i] + (accent[i] - top_rgb[i]) * ratio * 0.14)) for i in range(3))
-        draw.ellipse([cx - r, cy - int(r * 0.75), cx + r, cy + int(r * 0.75)], fill=c)
+    yy = np.linspace(0.0, 1.0, H, dtype=np.float32)[:, None, None]
+    top_arr = np.array(top_rgb, dtype=np.float32).reshape(1, 1, 3)
+    bot_arr = np.array(bot_rgb, dtype=np.float32).reshape(1, 1, 3)
+    arr = top_arr * (1.0 - yy) + bot_arr * yy
+
+    y_grid = np.linspace(0, H - 1, H, dtype=np.float32)[:, None]
+    x_grid = np.linspace(0, W - 1, W, dtype=np.float32)[None, :]
+    dx = (x_grid - W * 0.5) / (W * 0.48)
+    dy = (y_grid - H * 0.44) / (H * 0.30)
+    dist2 = dx * dx + dy * dy
+    glow = np.exp(-dist2 * 1.65)[:, :, None] * 0.16
+    acc_arr = np.array(accent, dtype=np.float32).reshape(1, 1, 3)
+    arr = np.clip(arr * (1.0 - glow) + acc_arr * glow, 0, 255).astype(np.uint8)
+    img.paste(Image.fromarray(arr, mode="RGB"))
 
 
 def _draw_frame_motif(draw: ImageDraw.ImageDraw, W: int, H: int, style: Dict[str, Any]) -> None:
     dim = style["accent_dim"]
     accent = style["accent"]
-    cx = W // 2
+    cx, cy = W // 2, int(H * 0.46)
     p = 44
     draw.rectangle([p, p, W - p, H - p], outline=dim, width=2)
     draw.rectangle([p + 14, p + 14, W - p - 14, H - p - 14], outline=dim, width=1)
 
+    # Subtle 8-point Islamic geometric star mandala in background
+    for rot in (0.0, math.pi / 4.0):
+        pts = []
+        for k in range(4):
+            ang = rot + k * (math.pi / 2.0)
+            pts.append((cx + 340 * math.cos(ang), cy + 340 * math.sin(ang)))
+        draw.polygon(pts, outline=tuple(max(0, c // 3) for c in dim))
+    draw.ellipse([cx - 240, cy - 240, cx + 240, cy + 240], outline=tuple(max(0, c // 3) for c in dim), width=1)
+
     motif = style.get("frame", "double_border")
     if motif == "arch":
-        draw.arc([140, 340, W - 140, 860], start=180, end=360, fill=dim, width=2)
-        draw.line([(140, 600), (140, 1440)], fill=dim, width=1)
-        draw.line([(W - 140, 600), (W - 140, 1440)], fill=dim, width=1)
+        draw.arc([140, 320, W - 140, 820], start=180, end=360, fill=dim, width=2)
+        draw.line([(140, 570), (140, 1480)], fill=dim, width=1)
+        draw.line([(W - 140, 570), (W - 140, 1480)], fill=dim, width=1)
     elif motif == "medallion":
-        for r in (320, 340):
-            draw.ellipse([cx - r, H // 2 - r, cx + r, H // 2 + r], outline=dim, width=1)
+        for r in (360, 380):
+            draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=dim, width=1)
     elif motif == "manuscript":
         for corner_x, corner_y in [(p + 28, p + 28), (W - p - 28, p + 28), (p + 28, H - p - 28), (W - p - 28, H - p - 28)]:
             pts = []
@@ -286,8 +302,8 @@ def _draw_frame_motif(draw: ImageDraw.ImageDraw, W: int, H: int, style: Dict[str
                 pts.append((corner_x + rad * math.cos(ang), corner_y + rad * math.sin(ang)))
             draw.polygon(pts, outline=accent)
     elif motif == "horizon":
-        draw.line([(180, 1380), (W - 180, 1380)], fill=dim, width=1)
-        draw.ellipse([cx - 5, 1375, cx + 5, 1385], fill=accent)
+        draw.line([(180, 1430), (W - 180, 1430)], fill=dim, width=1)
+        draw.ellipse([cx - 5, 1425, cx + 5, 1435], fill=accent)
 
 
 def _wrap_title(text: str, font: ImageFont.ImageFont, max_w: int, draw: ImageDraw.ImageDraw) -> List[str]:
@@ -314,12 +330,16 @@ def generate_thumbnail(
     title_override: Optional[str] = None,
 ) -> Path:
     """Render a 1080x1920 category-branded Reel cover safe for Instagram's 4:5 grid crop."""
+    from video_generator import wrap_and_shape_arabic
+
     W, H = 1080, 1920
     cx = W // 2
     cat_label = (category_override or detect_thumbnail_category(content)).upper()
     style = CATEGORY_STYLES.get(cat_label, CATEGORY_STYLES["ISLAMIC REMINDER"])
     title = title_override or generate_thumbnail_title(content, cat_label)
     source = str(content.get("source", "")).strip()
+    arabic_raw = str(content.get("arabic", "")).strip()
+    translation_raw = str(content.get("translation", "")).strip()
 
     img = Image.new("RGB", (W, H), style["bg_bottom"])
     _draw_gradient_bg(img, style["bg_top"], style["bg_bottom"], style["accent"])
@@ -331,51 +351,77 @@ def generate_thumbnail(
     if not Path(font_lat_path).exists():
         font_lat_path = font_ar_path
 
-    f_ar_tag = get_font(font_ar_path, 48)
-    f_badge = get_font(font_lat_path, 30)
-    f_title = get_font(font_lat_path, 68)
-    f_src = get_font(font_lat_path, 28)
+    f_ar_tag = get_font(font_ar_path, 46)
+    f_badge = get_font(font_lat_path, 26)
+    f_title = get_font(font_lat_path, 76)
+    f_ar_body = get_font(font_ar_path, 52)
+    f_hook = get_font(font_lat_path, 32)
+    f_src = get_font(font_lat_path, 26)
     f_brand = get_font(font_lat_path, 24)
 
-    # Central 4:5 safe area (y = 480 .. 1440)
-    y = 560
+    # Central 4:5 safe area (y = 330 .. 1540)
+    y = 370
 
     ar_tag = shape_arabic(style["arabic_tag"])
     w_ar, h_ar = measure(draw, ar_tag, f_ar_tag)
     draw.text((cx - w_ar // 2, y), ar_tag, font=f_ar_tag, fill=style["accent"])
-    y += h_ar + 42
+    y += h_ar + 28
 
     badge_text = f"  {style['label']}  "
     w_b, h_b = measure(draw, badge_text, f_badge)
-    pill_pad_x, pill_pad_y = 26, 14
+    pill_pad_x, pill_pad_y = 24, 11
     draw.rounded_rectangle(
         [cx - w_b // 2 - pill_pad_x, y - pill_pad_y, cx + w_b // 2 + pill_pad_x, y + h_b + pill_pad_y],
-        radius=24,
+        radius=22,
+        fill=tuple(min(255, int(c * 0.22)) for c in style["accent"]),
         outline=style["accent"],
         width=2,
     )
     draw.text((cx - w_b // 2, y), badge_text, font=f_badge, fill=style["accent"])
-    y += h_b + 74
+    y += h_b + 54
 
-    title_lines = _wrap_title(title, f_title, W - 220, draw)
-    for line in title_lines[:3]:
+    title_lines = _wrap_title(title, f_title, W - 180, draw)
+    for line in title_lines[:2]:
         wl, hl = measure(draw, line, f_title)
+        draw.text((cx - wl // 2 + 2, y + 3), line, font=f_title, fill=(0, 0, 0))
         draw.text((cx - wl // 2, y), line, font=f_title, fill=style["text"])
-        y += hl + 22
+        y += hl + 18
 
-    y += 28
-    draw.line([(cx - 140, y), (cx + 140, y)], fill=style["accent_dim"], width=2)
+    y += 22
+    draw.line([(cx - 160, y), (cx + 160, y)], fill=style["accent_dim"], width=2)
     draw.ellipse([cx - 5, y - 5, cx + 5, y + 5], fill=style["accent"])
     y += 38
 
+    # Featured Arabic snippet (first clause/sentence up to 2 lines)
+    if arabic_raw:
+        ar_snippet = re.split(r"[ۚۗۖۛۙ۔\n]", arabic_raw)[0].strip() or arabic_raw
+        ar_lines = wrap_and_shape_arabic(ar_snippet, f_ar_body, W - 180, draw)[:2]
+        for line in ar_lines:
+            wl, hl = measure(draw, line, f_ar_body)
+            draw.text((cx - wl // 2 + 2, y + 2), line, font=f_ar_body, fill=(0, 0, 0))
+            draw.text((cx - wl // 2, y), line, font=f_ar_body, fill=style["accent"])
+            y += hl + 14
+        y += 22
+
+    # Featured English hook/meaning snippet (up to 2 lines)
+    if translation_raw:
+        hook_words = translation_raw.split()
+        hook_text = " ".join(hook_words[:16]) + ("..." if len(hook_words) > 16 else "")
+        hook_lines = _wrap_title(f'“{hook_text}”', f_hook, W - 200, draw)[:2]
+        for line in hook_lines:
+            wl, hl = measure(draw, line, f_hook)
+            draw.text((cx - wl // 2, y), line, font=f_hook, fill=style["text"])
+            y += hl + 12
+        y += 24
+
     if source:
         src_clean = source[:54]
-        ws, hs = measure(draw, src_clean, f_src)
-        draw.text((cx - ws // 2, y), src_clean, font=f_src, fill=style["sub"])
+        ws, _ = measure(draw, src_clean, f_src)
+        draw.text((cx - ws // 2, min(y, 1380)), src_clean, font=f_src, fill=style["sub"])
 
-    wm = "@strive_for_jannah7"
+    wm = "NoorPost · @strive_for_jannah7"
     wwm, _ = measure(draw, wm, f_brand)
-    draw.text((cx - wwm // 2, 1410), wm, font=f_brand, fill=style["accent_dim"])
+    draw.text((cx - wwm // 2, 1480), wm, font=f_brand, fill=style["accent_dim"])
 
     out = Path(output_path) if output_path else (config.PREVIEWS_DIR / "cover.jpg")
     out.parent.mkdir(parents=True, exist_ok=True)

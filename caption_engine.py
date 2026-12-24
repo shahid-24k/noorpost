@@ -45,7 +45,7 @@ CATEGORY_HASHTAGS: Dict[str, List[str]] = {
         "#DhikrOfAllah", "#Tasbih", "#SubhanAllah", "#Alhamdulillah", "#AllahuAkbar", "#RemembranceOfAllah", "#HeartTranquility"
     ],
     "quranic_verses": [
-        "#NobleQuran", "#QuranicVerse", "#AyahOfTheDay", "#Tadabbur", "#WordsOfAllah", "#QuranGuidance"
+        "#Quran", "#QuranRecitation", "#IslamicReminders", "#Islam", "#AyahOfTheDay", "#Tadabbur", "#Muslim", "#QuranicVerse"
     ],
     "prophetic_hadith": [
         "#PropheticHadith", "#AuthenticSunnah", "#HadithOfTheDay", "#ProphetMuhammadﷺ", "#IslamicEthics", "#BukhariMuslim"
@@ -69,7 +69,7 @@ CATEGORY_HASHTAGS: Dict[str, List[str]] = {
 
 DEFAULT_BASE_TAGS = ["#Islam", "#Muslim", "#Faith"]
 
-def get_hashtags(category: str, custom_tags: Optional[List[str]] = None, max_tags: int = 7) -> str:
+def get_hashtags(category: str, custom_tags: Optional[List[str]] = None, max_tags: int = 8) -> str:
     """Generate a clean, moderate hashtag string."""
     if custom_tags is not None:
         return " ".join(t if t.startswith("#") else f"#{t}" for t in custom_tags[:max_tags])
@@ -120,10 +120,19 @@ def generate_caption(
     if style == "quranic_verse" or category == "quranic_verses":
         surah_ref = content.get("surah_name", "")
         verse_num = content.get("verse_number", "")
-        if surah_ref and verse_num and source:
-            caption = f"📖 {source} (Surah {surah_ref} [{verse_num}])"
-        else:
-            caption = f"📖 Reference: {source}"
+        ref_line = f"{source} (Surah {surah_ref} [{verse_num}])" if (surah_ref and verse_num and source) else source
+        hook = random.choice([
+            "Pause for a moment and let this verse settle in your heart.",
+            "A timeless reminder from the Book of Allah.",
+            "Listen closely to these words from the Qur'an.",
+        ])
+        trans_block = f'"{translation}"\n\n' if translation else ""
+        caption = (
+            f"✨ {hook}\n\n"
+            f"{trans_block}"
+            f"📖 {ref_line}\n\n"
+            f"Save this recitation to revisit when you need peace, and share it with someone you care about."
+        )
     elif style == "friday_jumuah":
         caption = (
             f"🕌 JUMU'AH MUBARAK\n\n"

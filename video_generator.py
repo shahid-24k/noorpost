@@ -753,6 +753,8 @@ def generate_video(
         start_time = float(audio_res.get("start_time", 0.0))
         vol = float(audio_res.get("volume", 1.0))
         should_loop = False
+        if audio_res.get("timing_segments") and not content.get("timing_segments"):
+            content["timing_segments"] = audio_res["timing_segments"]
     else:
         audio_res = nasheed_engine.prepare_audio_for_video(content, target_duration)
         if not audio_res or not audio_res.get("audio_path"):

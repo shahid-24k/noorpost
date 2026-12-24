@@ -133,7 +133,7 @@ def fetch_quran_timing_segments(
     if len(phrases_words) <= 1 and not allow_single:
         return []
 
-    body_start = 0.45
+    body_start = 0.0
     body_end = max(body_start + 1.0, float(duration) - 0.35)
 
     en_clauses = []
@@ -163,7 +163,9 @@ def fetch_quran_timing_segments(
         if use_exact_clauses:
             en_text = en_clauses[idx]
         else:
-            en_text = " ".join(w["translation"] for w in grp if w["translation"]).strip()
+            raw_en = " ".join(w["translation"] for w in grp if w["translation"]).strip()
+            en_text = re.sub(r"[\[\]\(\)]", "", raw_en)
+            en_text = re.sub(r"\s{2,}", " ", en_text).strip()
 
         out.append({
             "arabic": ar_text,

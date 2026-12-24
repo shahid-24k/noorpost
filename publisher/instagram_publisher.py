@@ -132,6 +132,7 @@ class InstagramPublisher:
             "media_type": "REELS",
             "video_url": video_url,
             "caption": caption,
+            "share_to_feed": "true",
             "access_token": self.token_mgr.access_token,
         }
         data = urllib.parse.urlencode(params).encode("utf-8")
