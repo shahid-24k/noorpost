@@ -14,7 +14,7 @@ from typing import List, Dict, Optional
 # Strict allowlists
 ALLOWED_CONTENT_TYPES = {
     "auto", "hadith_sahih", "daily_duas", "quranic_verses",
-    "friday_reminders", "short_reminders", "repurpose"
+    "friday_reminders", "short_reminders", "repurpose", "roblox_story"
 }
 
 ALLOWED_THEMES = {
@@ -59,6 +59,8 @@ def validate_and_build_command(env: Optional[Dict[str, str]] = None) -> List[str
 
     if content_type == "hadith_sahih":
         cmd.append("--hadith-sahih")
+    elif content_type == "roblox_story":
+        cmd.append("--roblox")
     elif content_type == "repurpose":
         raw_url = env.get("INPUT_REPURPOSE_URL", "").strip()
         if not raw_url:

@@ -32,11 +32,27 @@ SILENT_CATEGORIES = frozenset({"quranic_verses"})
 PERMITTED_TRACK_IDS = frozenset({
     "personal_happy_01",
     "personal_emotional_02",
+    "halaltunes_hopeful",
+    "halaltunes_gratitude",
+    "halaltunes_noor",
+    "halaltunes_alhamdulillah",
+    "halaltunes_calm",
+    "shukran_laka_rabbi",
+    "i_rise_al_muqit",
+    "wedding_nasheed_muqit",
 })
 
 PERMITTED_TRACK_FILENAMES = frozenset({
     "my own 1.mp3",
     "fall my own 2.mp3",
+    "halaltunes_hopeful.mp3",
+    "halaltunes_gratitude.mp3",
+    "halaltunes_noor.mp3",
+    "halaltunes_alhamdulillah.mp3",
+    "halaltunes_calm.mp3",
+    "shukran_laka_rabbi.mp3",
+    "i_rise_al_muqit.mp3",
+    "wedding_nasheed_muqit.mp3",
 })
 
 
@@ -143,15 +159,28 @@ class NasheedEngine:
             return None
         mood = self._determine_mood(content_item)
         approved = self.get_tracks("APPROVED")
-        matching = [track for track in approved if str(track.get("mood", "")).lower() == mood]
+        if mood == "emotional":
+            matching = [t for t in approved if str(t.get("mood", "")).lower() in ("emotional", "calm")]
+        else:
+            matching = [t for t in approved if str(t.get("mood", "")).lower() == mood]
         if not matching:
             raise RuntimeError(
                 f"No owner-approved personal audio track is available for mood '{mood}'. "
                 "Publishing a silent Reel is blocked."
             )
-        content_id = str(content_item.get("id", ""))
-        index = sum(ord(char) for char in content_id) % len(matching)
-        selected = matching[index]
+        from datetime import datetime
+        seed_parts = [
+            str(content_item.get("id", "")).strip(),
+            str(content_item.get("source", "")).strip(),
+            datetime.utcnow().strftime("%Y%m%d%H"),
+        ]
+        seed_str = "|".join(p for p in seed_parts if p)
+        if seed_str:
+            index = sum(ord(char) * (idx + 1) for idx, char in enumerate(seed_str)) % len(matching)
+            selected = matching[index]
+        else:
+            import random
+            selected = random.choice(matching)
         log(f"Selected owner audio: {selected.get('title', selected.get('id'))} [{mood}].")
         return selected
 

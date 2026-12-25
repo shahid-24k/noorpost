@@ -210,6 +210,8 @@ def main(argv=None):
     parser.add_argument("--layout", type=str, default=None, help="Visual layout")
     parser.add_argument("--preset", type=str, default=None, help="Render preset: fast, balanced, high_quality")
     parser.add_argument("--duration", type=int, default=None, help="Video duration in seconds")
+    parser.add_argument("--roblox", action="store_true", help="Generate a 3D Roblox Islamic Story Reel & Short")
+    parser.add_argument("--roblox-story", type=str, default=None, help="Specific Roblox story ID or index (e.g. fajr_walk, smiling_charity)")
 
 
     parser.add_argument("--repurpose-url", type=str, default=None, help="Authorized YouTube URL to turn into vertical Reels")
@@ -408,6 +410,8 @@ def main(argv=None):
             duration=args.duration,
             force_sahih_hadith=args.hadith_sahih,
             enable_audio=not args.no_nasheed,
+            roblox_mode=args.roblox,
+            roblox_story_id=args.roblox_story,
         )
         return
 
@@ -425,6 +429,8 @@ def main(argv=None):
             duration=args.duration,
             force_sahih_hadith=args.hadith_sahih,
             enable_audio=not args.no_nasheed,
+            roblox_mode=args.roblox,
+            roblox_story_id=args.roblox_story,
         )
 
 

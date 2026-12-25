@@ -329,6 +329,22 @@ def publish_media(video_id: int, video_path: str, caption: str, dua: Dict[str, A
         record_publication(video_id=video_id, platform="dropbox_make", status="failed", error_message=str(e))
 
     update_video_status(video_id, pub_status)
+
+    try:
+        from youtube import upload_short
+        yt_res = upload_short(video_path, dua, caption)
+        results["youtube"] = yt_res
+        if yt_res.get("success"):
+            record_publication(
+                video_id=video_id,
+                platform="youtube",
+                status="success",
+                remote_url=yt_res.get("url"),
+                remote_id=yt_res.get("remote_id"),
+            )
+    except Exception as e:
+        log(f"YouTube Shorts upload skipped/failed: {e}", level="WARNING")
+
     return results
 
 
@@ -345,35 +361,78 @@ def run_pipeline(
     force_sahih_hadith: bool = False,
     enable_audio: bool = True,
     dry_run: bool = False,
+    roblox_mode: bool = False,
+    roblox_story_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Execute complete NoorPost May-restored pipeline cycle."""
+    """Execute complete NoorPost May-restored pipeline cycle (or Roblox 3D Story mode)."""
     run_id = start_scheduler_run(job_id) if job_id else None
     log("=" * 60)
     log(f"NoorPost Pipeline started at {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     log("=" * 60)
 
     try:
+        if roblox_mode:
+            from roblox_stories import select_roblox_story
+            from roblox_3d_renderer import generate_roblox_reel
+            from thumbnail_engine import detect_thumbnail_category, generate_thumbnail, generate_thumbnail_title, validate_thumbnail
+            from video_generator import validate_video_file
+            from audio_manager import validate_mp4_audio
 
-        dua = select_content(
-            category=category,
-            categories_list=categories_list,
-            force_sahih_hadith=force_sahih_hadith,
-        )
+            dua = select_roblox_story(roblox_story_id)
+            if duration is not None:
+                dua["duration"] = float(duration)
+            caption = build_caption(dua, caption_style=caption_style)
+            video_path, preview_path = generate_roblox_reel(dua, fps=24)
 
+            thumb_category = detect_thumbnail_category(dua)
+            thumb_title = generate_thumbnail_title(dua, thumb_category)
+            vp = Path(video_path)
+            cover_path = str(vp.with_name(f"{vp.stem}_cover.jpg"))
+            generate_thumbnail(dua, output_path=cover_path, category_override=thumb_category, title_override=thumb_title)
+            validate_thumbnail(cover_path)
+            _, _, v_meta = validate_video_file(video_path)
+            _, _, a_meta = validate_mp4_audio(video_path)
 
-        caption = build_caption(dua, caption_style=caption_style)
+            video_id = record_video(
+                dua_id=1,
+                video_path=video_path,
+                preview_path=preview_path,
+                caption=caption,
+                theme="roblox-3d",
+                font="segoe",
+                duration=int(round(float(dua.get("duration", 15.0)))),
+                layout="roblox_3d",
+                preset=preset or "balanced",
+                category=dua.get("category", "prophetic_hadith"),
+            )
+            media = {
+                "video_id": video_id,
+                "video_path": video_path,
+                "cover_path": cover_path,
+                "preview_path": preview_path,
+                "thumbnail_category": thumb_category,
+                "thumbnail_title": thumb_title,
+                "audio_info": {"source": "roblox_3d"},
+            }
+        else:
+            dua = select_content(
+                category=category,
+                categories_list=categories_list,
+                force_sahih_hadith=force_sahih_hadith,
+            )
 
+            caption = build_caption(dua, caption_style=caption_style)
 
-        media = generate_media(
-            dua=dua,
-            caption=caption,
-            theme=theme,
-            layout=layout,
-            preset=preset,
-            duration=duration,
-            script_style=script_style,
-            enable_audio=enable_audio,
-        )
+            media = generate_media(
+                dua=dua,
+                caption=caption,
+                theme=theme,
+                layout=layout,
+                preset=preset,
+                duration=duration,
+                script_style=script_style,
+                enable_audio=enable_audio,
+            )
         video_id = media["video_id"]
         video_path = media["video_path"]
         preview_path = media["preview_path"]

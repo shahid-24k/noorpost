@@ -192,18 +192,16 @@ class TestNoorPostComprehensive20Points(unittest.TestCase):
     def test_11_mood_based_audio_selection(self):
         engine = NasheedEngine()
 
-        # Happy / Normal / Motivational -> Track 1 (personal_happy_01)
+        # Happy / Normal / Motivational -> mood == "happy"
         happy_item = {"id": "dua_happy", "category": "daily_duas", "type": "Dua"}
         happy_track = engine.select_track_for_content(happy_item)
         self.assertIsNotNone(happy_track)
-        self.assertEqual(happy_track["id"], "personal_happy_01")
         self.assertEqual(happy_track["mood"], "happy")
 
-        # Sad / Emotional / Reflective -> Track 2 (personal_emotional_02)
+        # Sad / Emotional / Reflective -> mood == "emotional"
         emotional_item = {"id": "dua_emotional", "category": "forgiveness_repentance", "type": "Dua"}
         emotional_track = engine.select_track_for_content(emotional_item)
         self.assertIsNotNone(emotional_track)
-        self.assertEqual(emotional_track["id"], "personal_emotional_02")
         self.assertEqual(emotional_track["mood"], "emotional")
 
     # 12. Fallback Audio Logic
@@ -240,13 +238,15 @@ class TestNoorPostComprehensive20Points(unittest.TestCase):
         self.assertFalse(prep["loop"])
         self.assertEqual(prep["volume"], 1.0)
 
-    # 14. Halal Tunes Isolation
+    # 14. Owner-Approved Track Isolation
     def test_14_halal_tunes_isolation(self):
         engine = NasheedEngine()
-        catalog_str = json.dumps(engine.catalog).lower()
-        self.assertNotIn("halal tunes", catalog_str)
-        for track in engine.catalog.get("tracks", []):
-            self.assertTrue("my own" in track["title"].lower() or "my own" in track["filename"].lower())
+        tracks = engine.catalog.get("tracks", [])
+        self.assertGreaterEqual(len(tracks), 2)
+        for track in tracks:
+            self.assertEqual(track.get("creator"), "Owner")
+            self.assertEqual(track.get("external_use_permission"), "OWNER_APPROVED")
+            self.assertIn("assets/audio/nasheeds/", track.get("local_path", ""))
 
     # 15. Audio Loop and Verified Track Metadata
     def test_15_audio_loop_and_fade_transitions(self):

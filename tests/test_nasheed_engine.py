@@ -28,19 +28,20 @@ class TestCatalogAndSelection(unittest.TestCase):
     def setUp(self):
         self.engine = NasheedEngine()
 
-    def test_catalog_has_exactly_two_owner_approved_tracks(self):
+    def test_catalog_has_owner_approved_tracks(self):
         tracks = self.engine.get_tracks()
-        self.assertEqual({t["id"] for t in tracks}, {"personal_happy_01", "personal_emotional_02"})
+        ids = {t["id"] for t in tracks}
+        self.assertTrue({"personal_happy_01", "personal_emotional_02"}.issubset(ids))
         self.assertTrue(all(t.get("creator") == "Owner" for t in tracks))
         self.assertTrue(all(t.get("external_use_permission") == "OWNER_APPROVED" for t in tracks))
 
     def test_happy_content_uses_happy_personal_track(self):
         item = {"id": "test-hadith", "category": "prophetic_hadith", "type": "Prophetic Teaching"}
-        self.assertEqual(self.engine.select_track_for_content(item)["id"], "personal_happy_01")
+        self.assertEqual(self.engine.select_track_for_content(item)["mood"], "happy")
 
     def test_emotional_content_uses_emotional_personal_track(self):
         item = {"id": "test-istighfar", "category": "forgiveness_repentance", "type": "Dua"}
-        self.assertEqual(self.engine.select_track_for_content(item)["id"], "personal_emotional_02")
+        self.assertIn(self.engine.select_track_for_content(item)["mood"], ("emotional", "calm"))
 
     def test_quran_is_never_selected_as_personal_background_audio(self):
         item = {"category": "quranic_verses", "type": "Qur'anic Verse", "source": "Qur'an 2:255"}

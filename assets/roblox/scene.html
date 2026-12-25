@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=1080, height=1920, initial-scale=1.0" />
-  <title>NoorPost Islamic Roblox 3D Engine</title>
+  <title>NoorPost — In This Town Islamic Roblox 3D</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 1080px;
       height: 1920px;
       overflow: hidden;
-      background: #0b101b;
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #070b14;
+      font-family: 'Montserrat', 'Arial Black', 'Segoe UI', sans-serif;
     }
     #gl-canvas {
       position: absolute;
@@ -20,130 +20,71 @@
       height: 1920px;
       display: block;
     }
-    .vignette {
+    .caption-stage {
       position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background: radial-gradient(circle at 50% 45%, rgba(0,0,0,0) 48%, rgba(0,0,0,0.48) 100%);
-    }
-    .top-bar {
-      position: absolute;
-      top: 90px;
-      left: 64px;
-      right: 64px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 18px;
-      pointer-events: none;
-      text-align: center;
-    }
-    .hook-pill {
-      background: rgba(12, 16, 24, 0.86);
-      border: 2px solid #e0b84c;
-      color: #f8e39a;
-      font-size: 28px;
-      font-weight: 800;
-      letter-spacing: 1.5px;
-      padding: 14px 30px;
-      border-radius: 999px;
-      text-transform: uppercase;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-    }
-    .arabic-banner {
-      background: rgba(10, 14, 22, 0.78);
-      border: 1px solid rgba(224, 184, 76, 0.45);
-      color: #f5d87d;
-      font-size: 38px;
-      font-weight: 600;
-      padding: 14px 32px;
-      border-radius: 20px;
-      direction: rtl;
-      max-width: 920px;
-      line-height: 1.45;
-      text-shadow: 0 2px 8px rgba(0,0,0,0.85);
-    }
-    .caption-box {
-      position: absolute;
-      bottom: 340px;
       left: 72px;
       right: 72px;
+      bottom: 260px;
       display: flex;
-      flex-direction: column;
+      justify-content: center;
       align-items: center;
-      gap: 16px;
-      pointer-events: none;
       text-align: center;
+      pointer-events: none;
     }
-    .caption-text {
-      background: rgba(10, 12, 18, 0.86);
-      border: 2px solid rgba(255, 255, 255, 0.16);
-      color: #ffffff;
-      font-size: 44px;
+    .caption-line {
+      font-size: 56px;
       font-weight: 800;
-      line-height: 1.32;
-      padding: 22px 34px;
-      border-radius: 24px;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
-      text-shadow: 0 3px 8px rgba(0,0,0,0.9);
-      max-width: 936px;
+      font-style: italic;
+      line-height: 1.15;
+      letter-spacing: 0.3px;
+      color: #ffffff;
+      -webkit-text-stroke: 8px rgba(0, 0, 0, 0.9);
+      paint-order: stroke fill;
+      text-shadow: 0 5px 14px rgba(0, 0, 0, 0.95);
     }
-    .source-tag {
-      color: #e6c365;
-      font-size: 24px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      background: rgba(10, 12, 18, 0.75);
-      padding: 8px 22px;
-      border-radius: 999px;
-      border: 1px solid rgba(230, 195, 101, 0.4);
+    .caption-line .hl {
+      color: #ffe066;
+    }
+    .arabic-chip {
+      position: absolute;
+      top: 96px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(8, 12, 20, 0.72);
+      border: 1.5px solid rgba(255, 224, 51, 0.55);
+      color: #ffe066;
+      font-family: 'Segoe UI', sans-serif;
+      font-size: 36px;
+      font-weight: 600;
+      padding: 10px 26px;
+      border-radius: 16px;
+      direction: rtl;
+      white-space: nowrap;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.9);
+      pointer-events: none;
     }
     .watermark {
       position: absolute;
-      bottom: 120px;
+      bottom: 110px;
       left: 0;
       right: 0;
       text-align: center;
-      color: rgba(240, 212, 130, 0.82);
+      color: rgba(255, 255, 255, 0.65);
       font-size: 24px;
-      font-weight: 600;
-      letter-spacing: 1.2px;
-      text-shadow: 0 2px 6px rgba(0,0,0,0.85);
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.95);
       pointer-events: none;
-    }
-    .progress-track {
-      position: absolute;
-      bottom: 78px;
-      left: 90px;
-      right: 90px;
-      height: 5px;
-      background: rgba(255, 255, 255, 0.18);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, #d4a63a, #ffe28a);
     }
   </style>
 </head>
 <body>
   <canvas id="gl-canvas" width="1080" height="1920"></canvas>
-  <div class="vignette"></div>
-
-  <div class="top-bar">
-    <div id="hook-pill" class="hook-pill">IN THIS TOWN...</div>
-    <div id="arabic-banner" class="arabic-banner"></div>
+  <div id="arabic-chip" class="arabic-chip"></div>
+  <div class="caption-stage">
+    <div id="caption-line" class="caption-line"></div>
   </div>
-
-  <div class="caption-box">
-    <div id="caption-text" class="caption-text"></div>
-    <div id="source-tag" class="source-tag"></div>
-  </div>
-
-  <div class="watermark">NoorPost · @strive_for_jannah7</div>
-  <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
+  <div class="watermark">@strive_for_jannah7</div>
 
   <script src="../../assets/js/three.min.js"></script>
   <script>
@@ -155,338 +96,414 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.12;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(46, W / H, 0.1, 220);
+    const camera = new THREE.PerspectiveCamera(44, W / H, 0.1, 220);
 
-    // Environment presets
-    const ENV_PRESETS = {
-      night_lanterns: {
-        sky: 0x0b132b,
-        fog: 0x0f1a36,
-        sunColor: 0x9bb8ff,
-        sunIntensity: 0.75,
-        hemiSky: 0x3b4d7a,
-        hemiGround: 0x1a1e2e,
-        hemiInt: 0.75,
-        stars: true
-      },
-      masjid_courtyard: {
-        sky: 0x5ca4d8,
-        fog: 0x8cc2e8,
-        sunColor: 0xfff0cc,
-        sunIntensity: 1.55,
-        hemiSky: 0xbfe2ff,
-        hemiGround: 0x4c4438,
-        hemiInt: 0.85,
-        stars: false
-      },
-      sunset_courtyard: {
-        sky: 0xd97d54,
-        fog: 0xc9735b,
-        sunColor: 0xffb36b,
-        sunIntensity: 1.4,
-        hemiSky: 0xffcaa6,
-        hemiGround: 0x33262a,
-        hemiInt: 0.75,
-        stars: false
+    // Procedural Roblox Studio textures (studs, wood planks, brick)
+    function makeStudTexture(baseHex, studHex) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = studHex;
+      for (let y = 16; y < 128; y += 32) {
+        for (let x = 16; x < 128; x += 32) {
+          ctx.beginPath();
+          ctx.arc(x, y, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
-    };
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(24, 24);
+      return tex;
+    }
 
-    let activeStory = {
-      hook: "IN THIS TOWN, ONE HABIT CHANGED EVERYTHING",
-      arabic: "",
-      source: "Sahih Muslim 657",
-      environment: "night_lanterns",
-      duration: 15.0,
-      beats: []
-    };
+    function makeWoodTexture(baseHex, lineHex) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = lineHex;
+      ctx.lineWidth = 3;
+      for (let y = 0; y < 128; y += 24) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 4);
+      return tex;
+    }
 
-    // Lights
-    const hemiLight = new THREE.HemisphereLight(0x88aaff, 0x222233, 0.8);
+    function makeRobloxFaceTexture(skinHex = '#f5cd30', style = 'happy_open') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = skinHex;
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Classic Roblox oval eyes
+      ctx.fillStyle = '#111111';
+      for (const ex of [86, 170]) {
+        ctx.beginPath();
+        ctx.ellipse(ex, 108, 12, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (style === 'happy_open') {
+        // Classic Roblox :D open smile
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.arc(128, 146, 30, 0, Math.PI, false);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(102, 147, 52, 8);
+      } else {
+        // Classic Roblox :) smile
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(128, 142, 28, 0.16 * Math.PI, 0.84 * Math.PI);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function makeOutfitTexture(jacketHex, shirtHex, collarHex = '#ffffff') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = jacketHex;
+      ctx.fillRect(0, 0, 256, 256);
+      // Subtle Roblox shirt fabric stripes
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 4;
+      for (let x = 12; x < 256; x += 20) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke();
+      }
+      // Clean Roblox V-collar & thin placket
+      ctx.fillStyle = shirtHex;
+      ctx.beginPath();
+      ctx.moveTo(96, 0); ctx.lineTo(128, 52); ctx.lineTo(160, 0); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = collarHex;
+      ctx.fillRect(123, 46, 10, 210);
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function mat(color, rough = 0.7, metal = 0.05, emissive = 0x000000, emInt = 0, map = null) {
+      return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, emissive, emissiveIntensity: emInt, map });
+    }
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0x5577bb, 0x1b202e, 0.85);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xfff0cc, 1.3);
-    dirLight.position.set(16, 26, 18);
+    const dirLight = new THREE.DirectionalLight(0xffeedd, 1.15);
+    dirLight.position.set(14, 26, 18);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(2048, 2048);
     dirLight.shadow.camera.near = 2;
     dirLight.shadow.camera.far = 80;
-    const d = 24;
-    dirLight.shadow.camera.left = -d;
-    dirLight.shadow.camera.right = d;
-    dirLight.shadow.camera.top = d;
-    dirLight.shadow.camera.bottom = -d;
+    const d = 26;
+    dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
     scene.add(dirLight);
 
-    // Helper for blocky Roblox materials
-    function mat(color, rough = 0.7, metal = 0.05, emissive = 0x000000, emInt = 0) {
-      return new THREE.MeshStandardMaterial({
-        color,
-        roughness: rough,
-        metalness: metal,
-        emissive,
-        emissiveIntensity: emInt
-      });
-    }
-
-    // Ground & Cobblestone Path
-    const ground = new THREE.Mesh(new THREE.BoxGeometry(120, 1, 120), mat(0x3a6b35, 0.9));
+    // Ground with Roblox studs + Sidewalk
+    const grassTex = makeStudTexture('#325e32', '#294f29');
+    const ground = new THREE.Mesh(new THREE.BoxGeometry(120, 1, 120), mat(0xffffff, 0.88, 0.0, 0x000000, 0, grassTex));
     ground.position.y = -0.5;
     ground.receiveShadow = true;
     scene.add(ground);
 
-    const pathMesh = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.14, 70), mat(0xb8a992, 0.85));
-    pathMesh.position.set(0, 0.02, 5);
-    pathMesh.receiveShadow = true;
-    scene.add(pathMesh);
+    const road = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.14, 80), mat(0xd8d0c0, 0.82));
+    road.position.set(0, 0.02, 4);
+    road.receiveShadow = true;
+    scene.add(road);
 
-    // Stepping stones
-    for (let z = -18; z <= 26; z += 2.2) {
-      const stone = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, 1.4), mat(0xd3c7b2, 0.82));
-      stone.position.set((z % 4.4 === 0 ? -1.4 : 1.4), 0.04, z);
-      stone.receiveShadow = true;
-      scene.add(stone);
+    // @halaloogway-inspired courtyard pool + white table + teal teacup prop
+    const courtyardRim = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.2, 0.55, 28), mat(0xf2efe9, 0.65));
+    courtyardRim.position.set(3.2, 0.28, 3.5);
+    courtyardRim.receiveShadow = true;
+    scene.add(courtyardRim);
+    const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.58, 28), mat(0x5ec6e8, 0.15, 0.1));
+    poolWater.position.set(3.2, 0.30, 3.5);
+    scene.add(poolWater);
+    const cupBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.20, 0.34, 16), mat(0x1692a6, 0.3, 0.1));
+    cupBody.position.set(1.15, 0.72, 2.65);
+    cupBody.castShadow = true;
+    scene.add(cupBody);
+
+    // Doorframe foreground prop (classic "In This Town" framing)
+    const woodTex = makeWoodTexture('#c8a274', '#8f6b43');
+    const doorFrameGroup = new THREE.Group();
+    doorFrameGroup.position.set(0, 0, 12.2);
+    const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.65, 9.0, 0.65), mat(0xffffff, 0.8, 0, 0, 0, woodTex));
+    leftPost.position.set(-2.9, 4.5, 0);
+    const topPost = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.7, 0.65), mat(0x8c1b1b, 0.7));
+    topPost.position.set(0, 8.6, 0);
+    doorFrameGroup.add(leftPost, topPost);
+    scene.add(doorFrameGroup);
+
+    // Background Town Houses with Warm Glowing Windows + Masjid
+    function addTownHouse(x, z, w, h, d, wallColor) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(wallColor, 0.75));
+      body.position.y = h / 2;
+      body.castShadow = true; body.receiveShadow = true;
+      g.add(body);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.7, d + 0.6), mat(0x2d323e, 0.8));
+      roof.position.y = h + 0.35;
+      g.add(roof);
+      for (const wx of [-w * 0.25, w * 0.25]) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.8, 0.25), mat(0xfff0a8, 0.2, 0.0, 0xffd154, 1.8));
+        win.position.set(wx, h * 0.55, d / 2 + 0.05);
+        g.add(win);
+      }
+      scene.add(g);
     }
+    addTownHouse(-10.5, -2.0, 7.5, 6.2, 6.5, 0xc77d28);
+    addTownHouse(10.5, -3.5, 7.5, 5.8, 6.5, 0x3b4d63);
 
-    // Stylized Roblox Masjid in background (z = -16)
+    // Masjid at z = -15
     const masjid = new THREE.Group();
-    masjid.position.set(0, 0, -16);
+    masjid.position.set(0, 0, -15);
     scene.add(masjid);
-
-    const wallMat = mat(0xf4efe4, 0.75);
-    const goldMat = mat(0xe3b84c, 0.35, 0.75, 0x3b2a06, 0.25);
-    const trimMat = mat(0x1f4e3d, 0.65);
-
-    const baseHall = new THREE.Mesh(new THREE.BoxGeometry(18, 7.5, 11), wallMat);
-    baseHall.position.y = 3.75;
-    baseHall.castShadow = true;
-    baseHall.receiveShadow = true;
+    const goldMat = mat(0xe6bc4c, 0.35, 0.7, 0x3a2805, 0.25);
+    const baseHall = new THREE.Mesh(new THREE.BoxGeometry(16, 7.2, 10), mat(0xf3ede0, 0.75));
+    baseHall.position.y = 3.6; baseHall.castShadow = true; baseHall.receiveShadow = true;
     masjid.add(baseHall);
-
-    const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.7, 11.6), trimMat);
-    roofTrim.position.y = 7.7;
-    masjid.add(roofTrim);
-
-    // Archway door
-    const door = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.6, 0.5), mat(0x4b2e1b, 0.7));
-    door.position.set(0, 2.3, 5.5);
-    masjid.add(door);
-
-    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.8, 5.0, 0.3), goldMat);
-    doorFrame.position.set(0, 2.5, 5.38);
-    masjid.add(doorFrame);
-
-    // Warm glowing masjid windows
-    for (const wx of [-5.5, 5.5]) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.6, 0.4), mat(0xffdf85, 0.3, 0.1, 0xffc845, 1.4));
-      win.position.set(wx, 4.0, 5.45);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(3.8, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), goldMat);
+    dome.position.set(0, 7.2, 0);
+    masjid.add(dome);
+    const crescent = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.12, 8, 16, Math.PI * 1.45), goldMat);
+    crescent.position.set(0, 11.9, 0); crescent.rotation.z = Math.PI * 0.25;
+    masjid.add(crescent);
+    for (const wx of [-4.6, 4.6]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.6, 0.3), mat(0xffe996, 0.2, 0, 0xffc940, 1.8));
+      win.position.set(wx, 3.8, 5.05);
       masjid.add(win);
     }
-
-    // Main Dome + Crescent
-    const domeBase = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.4, 1.2, 16), trimMat);
-    domeBase.position.set(0, 8.5, 0);
-    masjid.add(domeBase);
-
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(4.1, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), goldMat);
-    dome.position.set(0, 9.0, 0);
-    dome.castShadow = true;
-    masjid.add(dome);
-
-    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 2.0, 8), goldMat);
-    spire.position.set(0, 13.8, 0);
-    masjid.add(spire);
-
-    const crescent = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.12, 8, 16, Math.PI * 1.45), goldMat);
-    crescent.position.set(0, 15.0, 0);
-    crescent.rotation.z = Math.PI * 0.25;
-    masjid.add(crescent);
-
-    // Minarets
-    for (const mx of [-10.5, 10.5]) {
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(2.4, 14.5, 2.4), wallMat);
-      tower.position.set(mx, 7.25, 2.5);
-      tower.castShadow = true;
+    for (const mx of [-9.5, 9.5]) {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(2.2, 13.5, 2.2), mat(0xf3ede0, 0.75));
+      tower.position.set(mx, 6.75, 2.0);
       masjid.add(tower);
-      const balcony = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.5, 3.0), trimMat);
-      balcony.position.set(mx, 12.2, 2.5);
-      masjid.add(balcony);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.2, 8), goldMat);
-      cap.position.set(mx, 16.0, 2.5);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.4, 2.8, 8), goldMat);
+      cap.position.set(mx, 14.9, 2.0);
       masjid.add(cap);
     }
 
-    // Glowing Street Lanterns along path
+    // Streetlamps
     const lanternLights = [];
-    function addLantern(x, z) {
-      const g = new THREE.Group();
-      g.position.set(x, 0, z);
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.2, 0.28), mat(0x22262e, 0.6, 0.4));
-      post.position.y = 2.1;
-      post.castShadow = true;
-      g.add(post);
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.85, 0.68), mat(0xffe18a, 0.2, 0.1, 0xffbe3d, 2.0));
-      lamp.position.y = 4.4;
-      g.add(lamp);
-      const pl = new THREE.PointLight(0xffbe55, 1.4, 14);
-      pl.position.set(0, 4.4, 0);
-      g.add(pl);
+    for (const [lx, lz] of [[-4.8, 2], [4.8, 2], [-4.8, -6], [4.8, -6]]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 4.5, 0.26), mat(0x22262e, 0.6));
+      post.position.set(lx, 2.25, lz);
+      scene.add(post);
+      const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), mat(0xffe89c, 0.2, 0, 0xffc444, 2.2));
+      bulb.position.set(lx, 4.7, lz);
+      scene.add(bulb);
+      const pl = new THREE.PointLight(0xffc966, 1.6, 14);
+      pl.position.set(lx, 4.7, lz);
       lanternLights.push(pl);
-      scene.add(g);
-    }
-    for (const z of [-6, 2, 10]) {
-      addLantern(-4.5, z);
-      addLantern(4.5, z);
+      scene.add(pl);
     }
 
-    // Blocky Roblox Trees
-    function addBlockyTree(x, z, scale = 1.0) {
-      const g = new THREE.Group();
-      g.position.set(x, 0, z);
-      g.scale.setScalar(scale);
-      const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.9, 3.5, 0.9), mat(0x6b472a, 0.85));
-      trunk.position.y = 1.75;
-      trunk.castShadow = true;
-      g.add(trunk);
-      const leaves1 = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 3.4), mat(0x2e6f34, 0.8));
-      leaves1.position.y = 4.4;
-      leaves1.castShadow = true;
-      g.add(leaves1);
-      const leaves2 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.8, 2.4), mat(0x3a8540, 0.8));
-      leaves2.position.y = 6.2;
-      leaves2.castShadow = true;
-      g.add(leaves2);
-      scene.add(g);
-    }
-    addBlockyTree(-9.5, -2, 1.1);
-    addBlockyTree(9.5, -3, 1.0);
-    addBlockyTree(-11, 8, 1.2);
-    addBlockyTree(10.5, 9, 0.95);
-    addBlockyTree(-8.5, -10, 0.9);
-    addBlockyTree(8.5, -10, 0.9);
-
-    // Starry sky particles
+    // Starry Sky
     const starGeo = new THREE.BufferGeometry();
     const starPos = [];
     for (let i = 0; i < 320; i++) {
-      starPos.push((Math.random() - 0.5) * 140, 22 + Math.random() * 48, -60 + Math.random() * 90);
+      starPos.push((Math.random() - 0.5) * 140, 20 + Math.random() * 48, -60 + Math.random() * 90);
     }
     starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-    const starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xfff5d6, size: 0.35 }));
+    const starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.35 }));
     scene.add(starField);
 
-    // Articulated Roblox R6 Character Builder
-    function createRobloxCharacter({ skinColor = 0xf2c89b, thobeColor = 0xf5f3ee, kufiColor = 0xffffff, accentColor = 0x204d3c }) {
+    // EXACT Roblox Studio R6 Character Rig (Beveled 2x2x1 torso, flush 0.98x2x0.98 limbs, SpecialMesh Barrel Head)
+    function makeBeveledBox(w, h, d, r = 0.06) {
+      const shape = new THREE.Shape();
+      const x = -w / 2 + r, y = -h / 2 + r;
+      const hw = w - 2 * r, hh = h - 2 * r;
+      shape.moveTo(x, y - r);
+      shape.lineTo(x + hw, y - r);
+      shape.quadraticCurveTo(x + hw + r, y - r, x + hw + r, y);
+      shape.lineTo(x + hw + r, y + hh);
+      shape.quadraticCurveTo(x + hw + r, y + hh + r, x + hw, y + hh + r);
+      shape.lineTo(x, y + hh + r);
+      shape.quadraticCurveTo(x - r, y + hh + r, x - r, y + hh);
+      shape.lineTo(x - r, y);
+      shape.quadraticCurveTo(x - r, y - r, x, y - r);
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: d - 2 * r,
+        bevelEnabled: true,
+        bevelSegments: 2,
+        steps: 1,
+        bevelSize: r,
+        bevelThickness: r
+      });
+      geo.center();
+      return geo;
+    }
+
+    function createRobloxHeadGeometry() {
+      const pts = [
+        new THREE.Vector2(0.0, -0.60),
+        new THREE.Vector2(0.42, -0.60),
+        new THREE.Vector2(0.56, -0.54),
+        new THREE.Vector2(0.625, -0.40),
+        new THREE.Vector2(0.64, 0.0),
+        new THREE.Vector2(0.625, 0.40),
+        new THREE.Vector2(0.56, 0.54),
+        new THREE.Vector2(0.42, 0.60),
+        new THREE.Vector2(0.0, 0.60)
+      ];
+      return new THREE.LatheGeometry(pts, 28);
+    }
+
+    function createRobloxR6({ skinColor = 0xf5cd30, skinHex = '#f5cd30', jacketHex = '#2a3442', shirtHex = '#f4f4f4', pantsColor = 0x222834, hatColor = 0xb59f82, hairColor = 0x3b2416, hatType = 'kufi', faceStyle = 'happy_open' }) {
       const root = new THREE.Group();
 
-      // Legs (pivot at hip y = 1.6)
-      const legGeo = new THREE.BoxGeometry(0.72, 1.6, 0.75);
-      const legMat = mat(thobeColor, 0.75);
-      const leftLegPivot = new THREE.Group();
-      leftLegPivot.position.set(-0.4, 1.6, 0);
-      const leftLeg = new THREE.Mesh(legGeo, legMat);
-      leftLeg.position.y = -0.8;
-      leftLeg.castShadow = true;
-      leftLegPivot.add(leftLeg);
-      root.add(leftLegPivot);
+      // R6 Legs (0.98 x 2.0 x 0.98 flush side-by-side with painted Roblox shoes)
+      const legGeo = makeBeveledBox(0.98, 1.72, 0.98, 0.05);
+      const shoeGeo = makeBeveledBox(0.99, 0.30, 1.02, 0.04);
+      const legMat = mat(pantsColor, 0.45, 0.05);
+      const shoeMat = mat(0x14161a, 0.40, 0.08);
+      function makeLeg(x) {
+        const piv = new THREE.Group();
+        piv.position.set(x, 2.0, 0);
+        const m = new THREE.Mesh(legGeo, legMat);
+        m.position.y = -0.86;
+        m.castShadow = true;
+        piv.add(m);
+        const s = new THREE.Mesh(shoeGeo, shoeMat);
+        s.position.set(0, -1.85, 0.02);
+        s.castShadow = true;
+        piv.add(s);
+        root.add(piv);
+        return piv;
+      }
+      const leftLegPivot = makeLeg(-0.495);
+      const rightLegPivot = makeLeg(0.495);
 
-      const rightLegPivot = new THREE.Group();
-      rightLegPivot.position.set(0.4, 1.6, 0);
-      const rightLeg = new THREE.Mesh(legGeo, legMat);
-      rightLeg.position.y = -0.8;
-      rightLeg.castShadow = true;
-      rightLegPivot.add(rightLeg);
-      root.add(rightLegPivot);
-
-      // Torso (thobe)
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.85, 0.88), mat(thobeColor, 0.7));
-      torso.position.y = 2.52;
+      // R6 Torso (2.0 x 2.0 x 1.0 beveled SmoothPlastic)
+      const outfitTex = makeOutfitTexture(jacketHex, shirtHex);
+      const torsoGeo = makeBeveledBox(2.0, 2.0, 1.0, 0.06);
+      const torso = new THREE.Mesh(torsoGeo, mat(jacketHex, 0.45, 0.05));
+      torso.position.y = 3.0;
       torso.castShadow = true;
       root.add(torso);
 
-      // Embroidered collar / vest accent
-      const sash = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.4, 0.92), mat(accentColor, 0.6));
-      sash.position.set(0, 2.65, 0);
-      root.add(sash);
+      const frontShirt = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.86, 1.86),
+        new THREE.MeshStandardMaterial({ map: outfitTex, roughness: 0.45 })
+      );
+      frontShirt.position.set(0, 3.0, 0.505);
+      root.add(frontShirt);
 
-      // Arms (pivot at shoulder y = 3.3)
-      const armGeo = new THREE.BoxGeometry(0.66, 1.6, 0.72);
-      const sleeveMat = mat(thobeColor, 0.72);
-      const handMat = mat(skinColor, 0.7);
-
+      // R6 Arms (0.98 x 2.0 x 0.98 flush at x = ±1.495, shoulder pivot y = 3.92)
+      const sleeveGeo = makeBeveledBox(0.98, 1.54, 0.98, 0.05);
+      const handGeo = makeBeveledBox(0.98, 0.48, 0.98, 0.05);
+      const sleeveMat = mat(jacketHex, 0.45, 0.05);
+      const handMat = mat(skinColor, 0.40, 0.02);
       function makeArm(x) {
-        const pivot = new THREE.Group();
-        pivot.position.set(x, 3.3, 0);
-        const sleeve = new THREE.Mesh(armGeo, sleeveMat);
-        sleeve.position.y = -0.65;
-        sleeve.castShadow = true;
-        pivot.add(sleeve);
-        const hand = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.42, 0.68), handMat);
-        hand.position.y = -1.48;
-        pivot.add(hand);
-        root.add(pivot);
-        return pivot;
+        const piv = new THREE.Group();
+        piv.position.set(x, 3.92, 0);
+        const slv = new THREE.Mesh(sleeveGeo, sleeveMat);
+        slv.position.y = -0.68;
+        slv.castShadow = true;
+        piv.add(slv);
+        const hnd = new THREE.Mesh(handGeo, handMat);
+        hnd.position.y = -1.66;
+        hnd.castShadow = true;
+        piv.add(hnd);
+        root.add(piv);
+        return piv;
       }
-      const leftArmPivot = makeArm(-1.2);
-      const rightArmPivot = makeArm(1.2);
+      const leftArmPivot = makeArm(-1.495);
+      const rightArmPivot = makeArm(1.495);
 
-      // Head + Face + Kufi Cap
+      // SpecialMesh Head (1.25 x 1.25 x 1.25 barrel cylinder sitting straight on shoulders at y = 4.60)
       const headGroup = new THREE.Group();
-      headGroup.position.set(0, 3.95, 0);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 1.15), mat(skinColor, 0.65));
-      head.castShadow = true;
-      headGroup.add(head);
+      headGroup.position.set(0, 4.60, 0);
 
-      const eyeMat = mat(0x16161a, 0.3);
-      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.08), eyeMat);
-      eyeL.position.set(-0.24, 0.1, 0.57);
-      const eyeR = eyeL.clone();
-      eyeR.position.x = 0.24;
-      headGroup.add(eyeL, eyeR);
+      const skinMat = mat(skinColor, 0.38, 0.02);
+      const headMesh = new THREE.Mesh(createRobloxHeadGeometry(), skinMat);
+      headMesh.castShadow = true;
+      headGroup.add(headMesh);
 
-      const smile = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.08), eyeMat);
-      smile.position.set(0, -0.22, 0.57);
-      headGroup.add(smile);
+      const faceTex = makeRobloxFaceTexture(skinHex, faceStyle);
+      const faceDecal = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.642, 0.642, 0.78, 24, 1, true, -Math.PI * 0.32, Math.PI * 0.64),
+        new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.40 })
+      );
+      headGroup.add(faceDecal);
 
-      // Kufi cap
-      const kufi = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.42, 1.2), mat(kufiColor, 0.65));
-      kufi.position.y = 0.5;
-      headGroup.add(kufi);
+      if (hatType === 'kufi') {
+        // Fitted Roblox Kufi + Brimless Cap
+        const kufiPts = [
+          new THREE.Vector2(0.65, 0.35),
+          new THREE.Vector2(0.65, 0.50),
+          new THREE.Vector2(0.54, 0.63),
+          new THREE.Vector2(0.28, 0.70),
+          new THREE.Vector2(0.0, 0.72)
+        ];
+        const kufiCap = new THREE.Mesh(new THREE.LatheGeometry(kufiPts, 28), mat(hatColor, 0.55));
+        headGroup.add(kufiCap);
+        const kufiRim = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.08, 28), mat(0x9b8568, 0.5));
+        kufiRim.position.y = 0.37;
+        headGroup.add(kufiRim);
+      } else {
+        // 3D Roblox Swept Hair + Top Cap
+        const hairMat = mat(hairColor, 0.65);
+        const topHair = new THREE.Mesh(makeBeveledBox(1.32, 0.38, 1.32, 0.08), hairMat);
+        topHair.position.set(0, 0.55, -0.04);
+        headGroup.add(topHair);
+        const backHair = new THREE.Mesh(makeBeveledBox(1.32, 0.85, 0.38, 0.06), hairMat);
+        backHair.position.set(0, 0.16, -0.52);
+        headGroup.add(backHair);
+      }
 
       root.add(headGroup);
-
-      return {
-        root,
-        headGroup,
-        leftArmPivot,
-        rightArmPivot,
-        leftLegPivot,
-        rightArmPivot,
-        rightLegPivot,
-        torso
-      };
+      return { root, headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot };
     }
 
-    const hero = createRobloxCharacter({
-      skinColor: 0xecc092,
-      thobeColor: 0xf7f5ef,
-      kufiColor: 0xffffff,
-      accentColor: 0x1f5c46
+    const hero = createRobloxR6({
+      skinColor: 0xe6b88a,
+      skinHex: '#e6b88a',
+      jacketHex: '#253140',
+      shirtHex: '#f7f7f7',
+      pantsColor: 0x1c222b,
+      hatColor: 0xc2ab8e,
+      hatType: 'kufi',
+      faceStyle: 'happy_open'
     });
     scene.add(hero.root);
 
-    const friend = createRobloxCharacter({
-      skinColor: 0xdca778,
-      thobeColor: 0x263849,
-      kufiColor: 0xd9b85b,
-      accentColor: 0xd9b85b
+    const friend = createRobloxR6({
+      skinColor: 0xeac086,
+      skinHex: '#eac086',
+      jacketHex: '#1f4e3d',
+      shirtHex: '#ffffff',
+      pantsColor: 0x2a2e38,
+      hairColor: 0x3b2416,
+      hatType: 'hair',
+      faceStyle: 'smile'
     });
     scene.add(friend.root);
 
-    function applyCharacterAnimation(char, t, mode, phaseOffset = 0) {
-      const p = t * 5.2 + phaseOffset;
+    function animateR6(char, t, mode, phase = 0) {
       char.leftLegPivot.rotation.set(0, 0, 0);
       char.rightLegPivot.rotation.set(0, 0, 0);
       char.leftArmPivot.rotation.set(0, 0, 0);
@@ -494,114 +511,110 @@
       char.headGroup.rotation.set(0, 0, 0);
 
       if (mode === 'walk_together' || mode === 'walk_slow') {
-        const speed = mode === 'walk_slow' ? 3.2 : 5.6;
-        const swing = Math.sin(t * speed + phaseOffset) * 0.55;
-        char.leftLegPivot.rotation.x = swing;
-        char.rightLegPivot.rotation.x = -swing;
-        char.leftArmPivot.rotation.x = -swing * 0.85;
-        char.rightArmPivot.rotation.x = swing * 0.85;
-        char.headGroup.rotation.y = Math.sin(t * 1.4 + phaseOffset) * 0.14;
-        char.root.position.y = Math.abs(Math.cos(t * speed + phaseOffset)) * 0.12;
+        const sp = mode === 'walk_slow' ? 3.5 : 6.0;
+        const sw = Math.sin(t * sp + phase) * 0.52;
+        char.leftLegPivot.rotation.x = sw;
+        char.rightLegPivot.rotation.x = -sw;
+        char.leftArmPivot.rotation.x = -sw * 0.85;
+        char.rightArmPivot.rotation.x = sw * 0.85;
+        char.headGroup.rotation.y = Math.sin(t * 1.5 + phase) * 0.12;
+        char.root.position.y = Math.abs(Math.cos(t * sp + phase)) * 0.10;
       } else if (mode === 'talk_point') {
-        char.root.position.y = Math.sin(t * 2.5 + phaseOffset) * 0.04;
-        char.rightArmPivot.rotation.x = -0.95 + Math.sin(p) * 0.28;
-        char.leftArmPivot.rotation.x = -0.35 + Math.cos(p) * 0.18;
-        char.headGroup.rotation.y = Math.sin(t * 2.1 + phaseOffset) * 0.22;
-        char.headGroup.rotation.x = Math.sin(t * 3.4 + phaseOffset) * 0.08;
+        char.rightArmPivot.rotation.x = -0.9 + Math.sin(t * 5.0 + phase) * 0.28;
+        char.leftArmPivot.rotation.x = -0.3 + Math.cos(t * 4.0 + phase) * 0.16;
+        char.headGroup.rotation.y = Math.sin(t * 2.2 + phase) * 0.18;
       } else if (mode === 'dua_hands') {
-        char.leftArmPivot.rotation.x = -1.15 + Math.sin(t * 2.2) * 0.06;
-        char.rightArmPivot.rotation.x = -1.15 + Math.sin(t * 2.2) * 0.06;
-        char.leftArmPivot.rotation.z = -0.22;
-        char.rightArmPivot.rotation.z = 0.22;
-        char.headGroup.rotation.x = -0.18;
-      } else if (mode === 'nod_smile') {
-        char.headGroup.rotation.x = Math.sin(t * 3.8) * 0.14;
-        char.leftArmPivot.rotation.x = Math.sin(t * 2.0) * 0.12;
-        char.rightArmPivot.rotation.x = -0.45 + Math.sin(t * 3.2) * 0.15;
+        char.leftArmPivot.rotation.x = -1.1 + Math.sin(t * 2.4) * 0.06;
+        char.rightArmPivot.rotation.x = -1.1 + Math.sin(t * 2.4) * 0.06;
+        char.leftArmPivot.rotation.z = -0.2;
+        char.rightArmPivot.rotation.z = 0.2;
+        char.headGroup.rotation.x = -0.14;
+      } else {
+        char.headGroup.rotation.x = Math.sin(t * 3.5) * 0.10;
+        char.rightArmPivot.rotation.x = -0.35 + Math.sin(t * 3.0) * 0.15;
       }
     }
 
-    function applyEnvironment(envKey) {
-      const cfg = ENV_PRESETS[envKey] || ENV_PRESETS.night_lanterns;
-      scene.background = new THREE.Color(cfg.sky);
-      scene.fog = new THREE.FogExp2(cfg.fog, 0.015);
-      dirLight.color.setHex(cfg.sunColor);
-      dirLight.intensity = cfg.sunIntensity;
-      hemiLight.color.setHex(cfg.hemiSky);
-      hemiLight.groundColor.setHex(cfg.hemiGround);
-      hemiLight.intensity = cfg.hemiInt;
-      starField.visible = !!cfg.stars;
-      for (const pl of lanternLights) {
-        pl.intensity = cfg.stars ? 1.85 : 0.7;
-      }
-    }
+    let activeStory = { arabic: '', duration: 15.0, beats: [], caption_chunks: [] };
 
     window.setStory = function(storyJson) {
       activeStory = storyJson;
-      applyEnvironment(activeStory.environment || 'night_lanterns');
-      document.getElementById('hook-pill').textContent = activeStory.hook || 'IN THIS TOWN...';
-      const arEl = document.getElementById('arabic-banner');
+      const env = activeStory.environment || 'night_lanterns';
+      const isNight = env === 'night_lanterns';
+      scene.background = new THREE.Color(isNight ? 0x080d1a : 0x5ca4d8);
+      scene.fog = new THREE.FogExp2(isNight ? 0x0c1324 : 0x8cc2e8, 0.014);
+      starField.visible = isNight;
+      dirLight.intensity = isNight ? 0.95 : 1.45;
+      for (const pl of lanternLights) pl.intensity = isNight ? 1.8 : 0.5;
+
+      const arEl = document.getElementById('arabic-chip');
       if (activeStory.arabic) {
         arEl.textContent = activeStory.arabic;
         arEl.style.display = 'block';
       } else {
         arEl.style.display = 'none';
       }
-      document.getElementById('source-tag').textContent = activeStory.source || '';
     };
 
     window.renderAtTime = function(tSec) {
       const dur = Math.max(1.0, activeStory.duration || 15.0);
       const prog = Math.min(1.0, Math.max(0.0, tSec / dur));
-      document.getElementById('progress-fill').style.width = `${(prog * 100).toFixed(2)}%`;
 
-      // Find active beat
+      // Active beat
       const beats = activeStory.beats || [];
       let beat = beats[0] || { camera: 'wide_establishing', action: 'walk_together', caption: '' };
       for (const b of beats) {
-        if (tSec >= b.start && tSec <= b.end) {
-          beat = b;
-          break;
-        }
+        if (tSec >= b.start && tSec <= b.end) { beat = b; break; }
       }
-      document.getElementById('caption-text').textContent = beat.caption || '';
 
-      // Hide hook pill gently after 4s if desired, or keep clean
-      document.getElementById('hook-pill').style.opacity = tSec < 3.8 ? '1' : '0.88';
-
-      // Position characters along path moving toward masjid
-      const zTravel = 8.0 - prog * 13.0;
-      if (beat.action === 'talk_point' || beat.action === 'dua_hands' || beat.action === 'nod_smile') {
-        hero.root.position.set(-1.1, 0, zTravel);
-        friend.root.position.set(1.2, 0, zTravel);
-        hero.root.rotation.y = 0.35;
-        friend.root.rotation.y = -0.35;
+      // Word-synced 3-4 word ALL CAPS yellow/white caption chunks
+      const chunks = activeStory.caption_chunks || [];
+      const capEl = document.getElementById('caption-line');
+      let matchedChunk = null;
+      for (const ch of chunks) {
+        if (tSec >= ch.start && tSec <= ch.end) { matchedChunk = ch; break; }
+      }
+      if (matchedChunk && matchedChunk.words) {
+        capEl.innerHTML = matchedChunk.words.map((w, i) =>
+          i === matchedChunk.hl ? `<span class="hl">${w}</span>` : w
+        ).join(' ');
       } else {
-        hero.root.position.set(-1.15, 0, zTravel);
-        friend.root.position.set(1.15, 0, zTravel + 0.5);
-        hero.root.rotation.y = Math.PI;
-        friend.root.rotation.y = Math.PI;
+        const words = (beat.caption || '').split(/\s+/).filter(Boolean);
+        const mid = Math.floor(words.length / 2);
+        capEl.innerHTML = words.slice(0, 5).map((w, i) => i === mid ? `<span class="hl">${w}</span>` : w).join(' ');
       }
 
-      applyCharacterAnimation(hero, tSec, beat.action, 0.0);
-      applyCharacterAnimation(friend, tSec, beat.action === 'dua_hands' ? 'nod_smile' : beat.action, 1.4);
+      const zTravel = 1.0 + prog * 6.5;
+      if (beat.action === 'talk_point' || beat.action === 'dua_hands' || beat.action === 'nod_smile') {
+        hero.root.position.set(-1.35, 0, zTravel);
+        friend.root.position.set(1.45, 0, zTravel);
+        hero.root.rotation.y = 0.30;
+        friend.root.rotation.y = -0.30;
+      } else {
+        hero.root.position.set(-1.35, 0, zTravel);
+        friend.root.position.set(1.45, 0, zTravel + 0.4);
+        hero.root.rotation.y = 0.0;
+        friend.root.rotation.y = 0.0;
+      }
 
-      // Shot Director camera choreography
+      animateR6(hero, tSec, beat.action, 0.0);
+      animateR6(friend, tSec, beat.action === 'dua_hands' ? 'nod_smile' : beat.action, 1.3);
+
+      // Camera choreography (always frames full head + kufi cleanly)
       const camType = beat.camera || 'wide_establishing';
       if (camType === 'wide_establishing') {
-        camera.position.set(Math.sin(tSec * 0.35) * 3.5, 5.2, zTravel + 11.5);
-        camera.lookAt(0, 2.8, zTravel - 4.0);
+        camera.position.set(Math.sin(tSec * 0.4) * 2.5, 4.6, zTravel + 11.5);
+        camera.lookAt(0, 3.2, zTravel - 3.0);
       } else if (camType === 'two_shot') {
-        camera.position.set(2.8 + Math.sin(tSec * 0.5) * 0.8, 3.5, zTravel + 6.8);
-        camera.lookAt(0, 2.6, zTravel);
+        camera.position.set(2.2 + Math.sin(tSec * 0.5) * 0.6, 3.8, zTravel + 8.4);
+        camera.lookAt(0, 3.3, zTravel);
       } else if (camType === 'closeup_hero') {
-        camera.position.set(-0.6 + Math.sin(tSec * 0.6) * 0.5, 3.6, zTravel + 4.4);
-        camera.lookAt(-0.9, 2.9, zTravel);
+        camera.position.set(-0.8 + Math.sin(tSec * 0.5) * 0.4, 3.7, zTravel + 6.8);
+        camera.lookAt(-1.2, 3.5, zTravel);
       } else {
-        // orbit_masjid
-        const ang = tSec * 0.32;
-        camera.position.set(Math.sin(ang) * 9.0, 6.4, zTravel + Math.cos(ang) * 8.5 + 4.0);
-        camera.lookAt(0, 3.4, -6.0);
+        const ang = (tSec - 12.0) * 0.22;
+        camera.position.set(Math.sin(ang) * 4.5, 4.6, zTravel + 10.5);
+        camera.lookAt(0, 3.1, zTravel);
       }
 
       renderer.render(scene, camera);

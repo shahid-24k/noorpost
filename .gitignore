@@ -30,6 +30,7 @@ output_videos/
 *.mp4
 *.wav
 *.mp3
+!assets/audio/nasheeds/*.mp3
 
 # Runtime Cache & State
 assets/cache/
@@ -45,3 +46,5 @@ assets/state/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+town_story_engine/

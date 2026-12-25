@@ -126,10 +126,8 @@ def generate_caption(
             "A timeless reminder from the Book of Allah.",
             "Listen closely to these words from the Qur'an.",
         ])
-        trans_block = f'"{translation}"\n\n' if translation else ""
         caption = (
             f"✨ {hook}\n\n"
-            f"{trans_block}"
             f"📖 {ref_line}\n\n"
             f"Save this recitation to revisit when you need peace, and share it with someone you care about."
         )
