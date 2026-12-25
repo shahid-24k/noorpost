@@ -300,6 +300,7 @@ def render_roblox_story_mp4(
                 "args": [
                     "--enable-webgl",
                     "--ignore-gpu-blocklist",
+                    "--allow-file-access-from-files",
                 ],
             }
             has_local_browser = False
@@ -318,6 +319,10 @@ def render_roblox_story_mp4(
             browser = p.chromium.launch(**launch_kwargs)
             page = browser.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=1)
             page.goto(scene_url, wait_until="load")
+            try:
+                page.wait_for_function("window.heroReady === true", timeout=8000)
+            except Exception:
+                pass
             page.evaluate(f"window.setStory({json.dumps(story, ensure_ascii=False)})")
 
             for f_idx in range(total_frames):

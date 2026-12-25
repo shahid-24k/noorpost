@@ -1,0 +1,22 @@
+TITLE: In This Town: Shahid's Dawn Secret
+TONE: drama  TARGET: 28  HOOK: cold_open  QUALITY: standard
+HOOKTEXT: In this town, everyone slept through the most important hour.
+MUSIC: none
+STYLE: cinematic  PLATFORM: tiktok, youtube
+LOGLINE: In this town, Shahid woke up before dawn while everyone else stayed asleep.
+HASHTAGS: islam, muslim, fajr, islamicreminder, robloxstory
+CAST: shahid=noob:Shahid:calm:shirt=#1f5c46:pants=#1c222b, friend=commuter:Bilal:sleepy:shirt=#253140:pants=#2a2e38
+
+## SCENE night_street | 4:30 AM — Before Dawn | shahid:left friend:right
+[establish]
+shahid: In this town, most people stayed asleep before dawn. (calm)
+[reaction friend sleepy]
+friend: Shahid, it's still dark outside. Why are you already awake? (sleepy)
+[realize shahid determined]
+shahid: Because the Prophet peace be upon him said: whoever prays Fadjr is in Allah's protection. (calm)
+[action shahid walk -> right]
+[reaction friend shocked]
+friend: Wait... the entire day? (shocked)
+shahid: Protect your Fadjr, and Allah will protect your entire day. Sahih Muslim 657. (grin)
+[button shahid grin]
+[cta Did you pray Fajr today? Comment below.]
