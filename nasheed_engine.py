@@ -32,11 +32,6 @@ SILENT_CATEGORIES = frozenset({"quranic_verses"})
 PERMITTED_TRACK_IDS = frozenset({
     "personal_happy_01",
     "personal_emotional_02",
-    "halaltunes_hopeful",
-    "halaltunes_gratitude",
-    "halaltunes_noor",
-    "halaltunes_alhamdulillah",
-    "halaltunes_calm",
     "shukran_laka_rabbi",
     "i_rise_al_muqit",
     "wedding_nasheed_muqit",
@@ -45,11 +40,6 @@ PERMITTED_TRACK_IDS = frozenset({
 PERMITTED_TRACK_FILENAMES = frozenset({
     "my own 1.mp3",
     "fall my own 2.mp3",
-    "halaltunes_hopeful.mp3",
-    "halaltunes_gratitude.mp3",
-    "halaltunes_noor.mp3",
-    "halaltunes_alhamdulillah.mp3",
-    "halaltunes_calm.mp3",
     "shukran_laka_rabbi.mp3",
     "i_rise_al_muqit.mp3",
     "wedding_nasheed_muqit.mp3",
@@ -93,9 +83,11 @@ class NasheedEngine:
     def _discover_local_audio_tracks(self, known_filenames: set[str]) -> List[Dict[str, Any]]:
         discovered: List[Dict[str, Any]] = []
         scan_dirs = [
+            Path(r"D:\noorpost\assets\nasheeds"),
             config.BASE_DIR / "assets" / "nasheeds" / "owner",
             config.BASE_DIR / "assets" / "audio" / "owner",
         ]
+        known_sizes = {int(t.get("file_size_bytes", 0)) for t in self.catalog.get("tracks", []) if t.get("file_size_bytes")}
         for folder in scan_dirs:
             if not folder.is_dir():
                 continue
@@ -105,9 +97,11 @@ class NasheedEngine:
                 if file_path.suffix.lower() not in (".mp3", ".wav", ".m4a"):
                     continue
                 name_lower = file_path.name.lower()
-                if name_lower in known_filenames or name_lower == "silence.mp3":
+                fsize = file_path.stat().st_size
+                if name_lower in known_filenames or name_lower == "silence.mp3" or fsize in known_sizes:
                     continue
                 known_filenames.add(name_lower)
+                known_sizes.add(fsize)
                 is_emotional = any(k in name_lower for k in ("fall", "sad", "emotional", "calm", "reflect"))
                 mood = "emotional" if is_emotional else "happy"
                 duration = 30.0

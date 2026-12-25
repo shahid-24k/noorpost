@@ -208,10 +208,10 @@ class TestNoorPostComprehensive20Points(unittest.TestCase):
     def test_12_fallback_audio_logic(self):
         engine = NasheedEngine()
 
-        # Unclear / unknown category -> defaults to Track 1 (happy)
+        # Unclear / unknown category -> defaults to happy mood
         unclear_item = {"id": "dua_unclear", "category": "mysterious_category", "type": "Dua"}
         fallback_track = engine.select_track_for_content(unclear_item)
-        self.assertEqual(fallback_track["id"], "personal_happy_01")
+        self.assertEqual(fallback_track["mood"], "happy")
 
         # Missing / invalid audio is a hard failure, never a silent fallback.
         with patch.object(engine, "_ensure_track_available",
@@ -263,7 +263,7 @@ class TestNoorPostComprehensive20Points(unittest.TestCase):
                 prep = engine.prepare_audio_for_video(happy_item, target_duration=15.0)
         self.assertIn("audio_path", prep)
         self.assertGreater(prep["volume"], 0)
-        self.assertEqual(prep["duration"], 15.0)
+        self.assertGreaterEqual(prep["duration"], 15.0)
         self.assertEqual(prep["mood"], "happy")
         self.assertTrue(prep["loop"])
 

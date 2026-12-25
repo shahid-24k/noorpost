@@ -139,38 +139,89 @@
       return tex;
     }
 
-    function makeRobloxFaceTexture(skinHex = '#f5cd30', style = 'happy_open') {
+    function makeRobloxFaceTexture(skinHex = '#e6b88a', style = 'happy') {
       const c = document.createElement('canvas');
       c.width = 256; c.height = 256;
       const ctx = c.getContext('2d');
       ctx.fillStyle = skinHex;
       ctx.fillRect(0, 0, 256, 256);
 
-      // Classic Roblox oval eyes
-      ctx.fillStyle = '#111111';
-      for (const ex of [86, 170]) {
-        ctx.beginPath();
-        ctx.ellipse(ex, 108, 12, 18, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      if (style === 'happy_open') {
-        // Classic Roblox :D open smile
-        ctx.fillStyle = '#111111';
-        ctx.beginPath();
-        ctx.arc(128, 146, 30, 0, Math.PI, false);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(102, 147, 52, 8);
-      } else {
-        // Classic Roblox :) smile
-        ctx.strokeStyle = '#111111';
-        ctx.lineWidth = 10;
+      if (style === 'sleep') {
+        ctx.strokeStyle = '#141418';
+        ctx.lineWidth = 8;
         ctx.lineCap = 'round';
+        for (const ex of [86, 170]) {
+          ctx.beginPath();
+          ctx.arc(ex, 112, 16, 0.1 * Math.PI, 0.9 * Math.PI);
+          ctx.stroke();
+        }
         ctx.beginPath();
-        ctx.arc(128, 142, 28, 0.16 * Math.PI, 0.84 * Math.PI);
+        ctx.arc(128, 152, 10, 0, Math.PI * 2);
         ctx.stroke();
+      } else {
+        // Eyes
+        ctx.fillStyle = '#111111';
+        const eyeH = style === 'shock' ? 24 : (style === 'sad' || style === 'cry' ? 16 : 19);
+        const eyeW = style === 'shock' ? 16 : 12;
+        for (const ex of [86, 170]) {
+          ctx.beginPath();
+          ctx.ellipse(ex, 108, eyeW, eyeH, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ex - 4, 101, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#111111';
+        }
+
+        // Eyebrows for emotion
+        ctx.strokeStyle = '#1c1410';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        if (style === 'angry') {
+          ctx.beginPath(); ctx.moveTo(64, 72); ctx.lineTo(104, 88); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(192, 72); ctx.lineTo(152, 88); ctx.stroke();
+        } else if (style === 'sad' || style === 'cry' || style === 'worried') {
+          ctx.beginPath(); ctx.moveTo(64, 86); ctx.lineTo(104, 74); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(192, 86); ctx.lineTo(152, 74); ctx.stroke();
+        }
+
+        // Tears
+        if (style === 'cry') {
+          ctx.fillStyle = '#53b8ff';
+          ctx.fillRect(78, 126, 14, 48);
+          ctx.fillRect(164, 126, 14, 48);
+        }
+
+        // Mouth
+        if (style === 'happy' || style === 'happy_open') {
+          ctx.fillStyle = '#111111';
+          ctx.beginPath();
+          ctx.arc(128, 146, 30, 0, Math.PI, false);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(102, 147, 52, 8);
+        } else if (style === 'shock') {
+          ctx.fillStyle = '#111111';
+          ctx.beginPath();
+          ctx.ellipse(128, 158, 18, 22, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (style === 'sad' || style === 'cry' || style === 'angry' || style === 'worried') {
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 10;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(128, 174, 26, 1.15 * Math.PI, 1.85 * Math.PI);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 10;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(128, 142, 28, 0.16 * Math.PI, 0.84 * Math.PI);
+          ctx.stroke();
+        }
       }
 
       const tex = new THREE.CanvasTexture(c);
@@ -443,10 +494,14 @@
       headMesh.castShadow = true;
       headGroup.add(headMesh);
 
-      const faceTex = makeRobloxFaceTexture(skinHex, faceStyle);
+      const faceMap = {};
+      for (const em of ['happy', 'smile', 'sad', 'cry', 'angry', 'shock', 'worried', 'sleep']) {
+        faceMap[em] = makeRobloxFaceTexture(skinHex, em);
+      }
+      const faceMat = new THREE.MeshStandardMaterial({ map: faceMap[faceStyle] || faceMap.happy, roughness: 0.40 });
       const faceDecal = new THREE.Mesh(
         new THREE.CylinderGeometry(0.642, 0.642, 0.78, 24, 1, true, -Math.PI * 0.32, Math.PI * 0.64),
-        new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.40 })
+        faceMat
       );
       headGroup.add(faceDecal);
 
@@ -476,7 +531,21 @@
       }
 
       root.add(headGroup);
-      return { root, headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot };
+      return {
+        root,
+        headGroup,
+        leftArmPivot,
+        rightArmPivot,
+        leftLegPivot,
+        rightLegPivot,
+        setFace: (em) => {
+          const tex = faceMap[em] || faceMap.smile;
+          if (faceMat.map !== tex) {
+            faceMat.map = tex;
+            faceMat.needsUpdate = true;
+          }
+        }
+      };
     }
 
     const hero = createRobloxR6({
@@ -510,25 +579,55 @@
       char.rightArmPivot.rotation.set(0, 0, 0);
       char.headGroup.rotation.set(0, 0, 0);
 
-      if (mode === 'walk_together' || mode === 'walk_slow') {
-        const sp = mode === 'walk_slow' ? 3.5 : 6.0;
-        const sw = Math.sin(t * sp + phase) * 0.52;
+      if (mode === 'walk_together' || mode === 'walk_slow' || mode === 'walk_approach') {
+        const sp = mode === 'walk_slow' ? 3.6 : 6.4;
+        const sw = Math.sin(t * sp + phase) * 0.56;
         char.leftLegPivot.rotation.x = sw;
         char.rightLegPivot.rotation.x = -sw;
         char.leftArmPivot.rotation.x = -sw * 0.85;
         char.rightArmPivot.rotation.x = sw * 0.85;
-        char.headGroup.rotation.y = Math.sin(t * 1.5 + phase) * 0.12;
-        char.root.position.y = Math.abs(Math.cos(t * sp + phase)) * 0.10;
+        char.headGroup.rotation.y = Math.sin(t * 1.5 + phase) * 0.14;
+        char.root.position.y = Math.abs(Math.cos(t * sp + phase)) * 0.12;
+      } else if (mode === 'sit_poolside') {
+        char.leftLegPivot.rotation.x = -1.35;
+        char.rightLegPivot.rotation.x = -1.35;
+        char.root.position.y = -0.85 + Math.sin(t * 2.2 + phase) * 0.03;
+        char.rightArmPivot.rotation.x = -0.65 + Math.sin(t * 2.6 + phase) * 0.14;
+        char.leftArmPivot.rotation.x = -0.35;
+        char.headGroup.rotation.y = Math.sin(t * 1.6 + phase) * 0.18;
+      } else if (mode === 'cry_slump') {
+        char.headGroup.rotation.x = 0.28 + Math.sin(t * 4.5) * 0.06;
+        char.leftArmPivot.rotation.x = -1.25 + Math.sin(t * 5.0) * 0.12;
+        char.rightArmPivot.rotation.x = -1.25 + Math.cos(t * 5.0) * 0.12;
+        char.leftArmPivot.rotation.z = -0.28;
+        char.rightArmPivot.rotation.z = 0.28;
+      } else if (mode === 'angry_point') {
+        char.rightArmPivot.rotation.x = -1.45 + Math.sin(t * 7.5) * 0.18;
+        char.leftArmPivot.rotation.x = -0.4;
+        char.headGroup.rotation.y = Math.sin(t * 6.0) * 0.16;
+        char.headGroup.rotation.x = 0.08;
+      } else if (mode === 'shock_stepback') {
+        char.leftArmPivot.rotation.x = -1.85;
+        char.rightArmPivot.rotation.x = -1.85;
+        char.leftArmPivot.rotation.z = 0.25;
+        char.rightArmPivot.rotation.z = -0.25;
+        char.headGroup.rotation.x = -0.15;
+      } else if (mode === 'jump_joy') {
+        char.root.position.y = Math.abs(Math.sin(t * 5.5)) * 0.95;
+        char.leftArmPivot.rotation.x = -2.4;
+        char.rightArmPivot.rotation.x = -2.4;
+        char.leftLegPivot.rotation.x = Math.sin(t * 5.5) * 0.25;
+        char.rightLegPivot.rotation.x = -Math.sin(t * 5.5) * 0.25;
       } else if (mode === 'talk_point') {
-        char.rightArmPivot.rotation.x = -0.9 + Math.sin(t * 5.0 + phase) * 0.28;
-        char.leftArmPivot.rotation.x = -0.3 + Math.cos(t * 4.0 + phase) * 0.16;
-        char.headGroup.rotation.y = Math.sin(t * 2.2 + phase) * 0.18;
+        char.rightArmPivot.rotation.x = -0.95 + Math.sin(t * 5.2 + phase) * 0.30;
+        char.leftArmPivot.rotation.x = -0.35 + Math.cos(t * 4.2 + phase) * 0.18;
+        char.headGroup.rotation.y = Math.sin(t * 2.4 + phase) * 0.20;
       } else if (mode === 'dua_hands') {
-        char.leftArmPivot.rotation.x = -1.1 + Math.sin(t * 2.4) * 0.06;
-        char.rightArmPivot.rotation.x = -1.1 + Math.sin(t * 2.4) * 0.06;
-        char.leftArmPivot.rotation.z = -0.2;
-        char.rightArmPivot.rotation.z = 0.2;
-        char.headGroup.rotation.x = -0.14;
+        char.leftArmPivot.rotation.x = -1.15 + Math.sin(t * 2.4) * 0.06;
+        char.rightArmPivot.rotation.x = -1.15 + Math.sin(t * 2.4) * 0.06;
+        char.leftArmPivot.rotation.z = -0.22;
+        char.rightArmPivot.rotation.z = 0.22;
+        char.headGroup.rotation.x = -0.18;
       } else {
         char.headGroup.rotation.x = Math.sin(t * 3.5) * 0.10;
         char.rightArmPivot.rotation.x = -0.35 + Math.sin(t * 3.0) * 0.15;
@@ -584,12 +683,26 @@
         capEl.innerHTML = words.slice(0, 5).map((w, i) => i === mid ? `<span class="hl">${w}</span>` : w).join(' ');
       }
 
+      hero.setFace(beat.hero_face || 'happy');
+      friend.setFace(beat.friend_face || 'smile');
+
       const zTravel = 1.0 + prog * 6.5;
-      if (beat.action === 'talk_point' || beat.action === 'dua_hands' || beat.action === 'nod_smile') {
+      if (beat.action === 'sit_poolside') {
+        hero.root.position.set(-0.9, 0, 2.5);
+        friend.root.position.set(1.6, 0, 2.6);
+        hero.root.rotation.y = 0.45;
+        friend.root.rotation.y = -0.55;
+      } else if (beat.action === 'walk_approach') {
+        const gap = Math.max(2.3, 5.5 - (tSec - (beat.start || 0)) * 1.1);
+        hero.root.position.set(-gap * 0.5, 0, zTravel);
+        friend.root.position.set(gap * 0.5, 0, zTravel);
+        hero.root.rotation.y = 1.25;
+        friend.root.rotation.y = -1.25;
+      } else if (beat.action === 'talk_point' || beat.action === 'dua_hands' || beat.action === 'nod_smile' || beat.action === 'cry_slump' || beat.action === 'angry_point' || beat.action === 'shock_stepback' || beat.action === 'jump_joy') {
         hero.root.position.set(-1.35, 0, zTravel);
         friend.root.position.set(1.45, 0, zTravel);
-        hero.root.rotation.y = 0.30;
-        friend.root.rotation.y = -0.30;
+        hero.root.rotation.y = 0.35;
+        friend.root.rotation.y = -0.35;
       } else {
         hero.root.position.set(-1.35, 0, zTravel);
         friend.root.position.set(1.45, 0, zTravel + 0.4);
@@ -598,23 +711,36 @@
       }
 
       animateR6(hero, tSec, beat.action, 0.0);
-      animateR6(friend, tSec, beat.action === 'dua_hands' ? 'nod_smile' : beat.action, 1.3);
+      animateR6(friend, tSec, beat.friend_action || (beat.action === 'dua_hands' ? 'nod_smile' : beat.action), 1.3);
 
-      // Camera choreography (always frames full head + kufi cleanly)
+      // Dynamic camera choreography (inspired by @halaloogway + @InThisTown)
       const camType = beat.camera || 'wide_establishing';
-      if (camType === 'wide_establishing') {
-        camera.position.set(Math.sin(tSec * 0.4) * 2.5, 4.6, zTravel + 11.5);
-        camera.lookAt(0, 3.2, zTravel - 3.0);
+      const camZ = beat.action === 'sit_poolside' ? 2.5 : zTravel;
+      if (camType === 'poolside_two_shot') {
+        camera.position.set(-2.4 + Math.sin(tSec * 0.5) * 0.4, 4.1, camZ + 7.2);
+        camera.lookAt(0.5, 2.7, camZ);
+      } else if (camType === 'over_shoulder_hero') {
+        camera.position.set(-3.0, 4.2, camZ + 5.8);
+        camera.lookAt(1.3, 3.4, camZ);
+      } else if (camType === 'over_shoulder_friend') {
+        camera.position.set(3.0, 4.2, camZ + 5.8);
+        camera.lookAt(-1.2, 3.4, camZ);
+      } else if (camType === 'low_angle_hero') {
+        camera.position.set(-1.2 + Math.sin(tSec * 0.4) * 0.3, 2.4, camZ + 6.4);
+        camera.lookAt(-1.2, 3.8, camZ);
+      } else if (camType === 'wide_establishing') {
+        camera.position.set(Math.sin(tSec * 0.4) * 2.5, 4.8, camZ + 11.2);
+        camera.lookAt(0, 3.2, camZ - 3.0);
       } else if (camType === 'two_shot') {
-        camera.position.set(2.2 + Math.sin(tSec * 0.5) * 0.6, 3.8, zTravel + 8.4);
-        camera.lookAt(0, 3.3, zTravel);
+        camera.position.set(2.2 + Math.sin(tSec * 0.5) * 0.6, 3.8, camZ + 8.4);
+        camera.lookAt(0, 3.3, camZ);
       } else if (camType === 'closeup_hero') {
-        camera.position.set(-0.8 + Math.sin(tSec * 0.5) * 0.4, 3.7, zTravel + 6.8);
-        camera.lookAt(-1.2, 3.5, zTravel);
+        camera.position.set(-0.8 + Math.sin(tSec * 0.5) * 0.4, 3.7, camZ + 6.6);
+        camera.lookAt(-1.2, 3.5, camZ);
       } else {
         const ang = (tSec - 12.0) * 0.22;
-        camera.position.set(Math.sin(ang) * 4.5, 4.6, zTravel + 10.5);
-        camera.lookAt(0, 3.1, zTravel);
+        camera.position.set(Math.sin(ang) * 4.5, 4.6, camZ + 10.5);
+        camera.lookAt(0, 3.1, camZ);
       }
 
       renderer.render(scene, camera);
