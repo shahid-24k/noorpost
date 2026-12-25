@@ -97,7 +97,8 @@ class UmmahApiClient:
 
     def __init__(self, api_key: Optional[str] = None, base_url: str = BASE_URL, cache_file: Optional[Path] = None, cache_ttl_seconds: int = 86400 * 7):
 
-        self.api_key = (api_key or os.getenv("UMMAH_API_KEY") or getattr(config, "UMMAH_API_KEY", "")).strip()
+        raw_key = api_key if api_key is not None else (os.getenv("UMMAH_API_KEY") or getattr(config, "UMMAH_API_KEY", ""))
+        self.api_key = str(raw_key).strip()
         self.base_url = base_url.rstrip("/")
         self.cache_file = Path(cache_file) if cache_file else CACHE_FILE
         self.cache_ttl_seconds = max(0, int(cache_ttl_seconds))

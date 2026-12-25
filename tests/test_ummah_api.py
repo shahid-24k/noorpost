@@ -36,11 +36,12 @@ class TestUmmahApiClientInit(unittest.TestCase):
 
     def test_client_without_key_runs_gracefully(self):
         """Client supports keyless operation without raising or sending empty header."""
-        client = UmmahApiClient(api_key="")
-        self.assertFalse(client.is_configured())
-        headers = client._get_headers()
-        self.assertNotIn("X-API-Key", headers)
-        self.assertNotIn("x-api-key", headers)
+        with patch.dict("os.environ", {"UMMAH_API_KEY": ""}, clear=False):
+            client = UmmahApiClient(api_key="")
+            self.assertFalse(client.is_configured())
+            headers = client._get_headers()
+            self.assertNotIn("X-API-Key", headers)
+            self.assertNotIn("x-api-key", headers)
 
     def test_client_reads_from_env(self):
         """Client automatically reads UMMAH_API_KEY from environment."""

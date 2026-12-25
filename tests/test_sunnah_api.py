@@ -20,12 +20,13 @@ class TestSunnahApiClient(unittest.TestCase):
 
     def test_client_without_key(self):
         """Verify client behaves safely when key is unconfigured."""
-        client = SunnahApiClient(api_key="")
-        self.assertFalse(client.is_configured())
-        self.assertNotIn("x-api-key", client._get_headers())
-        # Network request returns None safely without raising
-        self.assertEqual(client.get_collections(), [])
-        self.assertIsNone(client.get_hadith('bukhari', 1))
+        with patch.dict("os.environ", {"SUNNAH_API_KEY": ""}, clear=False):
+            client = SunnahApiClient(api_key="")
+            self.assertFalse(client.is_configured())
+            self.assertNotIn("x-api-key", client._get_headers())
+            # Network request returns None safely without raising
+            self.assertEqual(client.get_collections(), [])
+            self.assertIsNone(client.get_hadith('bukhari', 1))
 
     @patch("requests.get")
     def test_rate_limit_backoff_and_retry(self, mock_get):
