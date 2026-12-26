@@ -136,6 +136,27 @@ def init_db():
         if "category" not in video_cols:
             cursor.execute("ALTER TABLE video_records ADD COLUMN category TEXT DEFAULT 'daily_duas'")
 
+        # 5b. Autopilot Queue Table (ensure present on fresh runners before migrations)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS autopilot_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_entry TEXT NOT NULL,
+                source_hash TEXT UNIQUE NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING',
+                num_clips_produced INTEGER DEFAULT 0,
+                error_message TEXT,
+                attempts INTEGER DEFAULT 0,
+                queued_at TEXT,
+                completed_at TEXT,
+                updated_at TEXT,
+                channel TEXT,
+                rights_confirmed INTEGER DEFAULT 0,
+                preferred_start REAL,
+                preferred_end REAL,
+                clip_ids TEXT
+            )
+        """)
+
         # Non-destructive migrations for autopilot_queue:
         cursor.execute("PRAGMA table_info(autopilot_queue)")
         ap_cols = {col["name"] for col in cursor.fetchall()}
